@@ -1,75 +1,67 @@
-# TechBros Library
+<h1><img src="public/favicon.png" alt="" width="40" height="40" valign="middle"> TechBros Library</h1>
 
 **Offline-First Educational Resource Platform with Peer-to-Peer Sharing**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node Version](https://img.shields.io/badge/node-%3E%3D20.19.0-brightgreen)](package.json)
-[![Tests](https://img.shields.io/badge/tests-81%20passing-success)](test/)
+[![Node Version](https://img.shields.io/badge/node-%3E%3D22.12.0-brightgreen)](package.json)
+[![Tests](https://img.shields.io/badge/tests-207%20passing-success)](test/)
 
-TechBros Library is a Progressive Web Application designed for educational resource distribution in bandwidth-constrained environments. It enables students to access, organize, and share study materials (PDFs, audio, video) with minimal internet dependency through a hybrid architecture combining static site delivery with peer-to-peer file transfer.
+TechBros Library is an offline-first Progressive Web App for finding, pinning, viewing, and sharing educational resources. Cloudflare Pages and R2 provide the public library, while Airshare lets nearby devices share files directly.
 
 ## Features
 
-**Offline-First Architecture**
-- Full functionality without internet after initial load
-- Service Worker-based aggressive caching
-- IndexedDB local storage for files and metadata
+**Offline library**
+- The app shell and previously loaded catalog can be used offline after they have been cached.
+- Pin selected library files for offline use; pinned bytes are stored in the Cache API.
+- IndexedDB is used for Airshare transfer chunks, not as the general file catalog.
 
-**Peer-to-Peer File Sharing**
-- Direct WebRTC-based transfers between devices
-- QR code sharing for offline environments
-- Resumable transfers with integrity verification
-- Real-time chat during file transfers
+**Airshare**
+- Pair online by showing a QR code and scanning it once; entering a 16-character code is the fallback.
+- Pair without internet using a two-way QR exchange when both devices share Wi-Fi or a hotspot.
+- After pairing, either device can chat or send files. Incoming files require recipient approval.
+- Chunked transfers report progress and verify size and SHA-256 when a transfer includes a hash.
 
-**Universal Content Viewer**
-- PDF rendering with zoom and navigation controls
-- HTML5 video and audio playback
-- Metadata extraction for audio files
-- Cover image generation
-
-**Smart Search**
-- Fuzzy search with typo tolerance
-- Web Worker-based processing
-- Real-time filtering
+**File browsing and viewing**
+- Separate pinned and recently opened files from category browsing and the all-files list.
+- Choose grid or list layout, sort and select files, and clear recent history.
+- View PDFs with PDF.js, play supported audio/video formats, and browse images in a swipeable gallery.
+- Local catalog scripts can extract audio metadata and embedded cover art.
 
 **Progressive Web App**
-- Install to home screen on mobile devices
-- Responsive design for all screen sizes
-- Dark and light theme support
-- Accessible keyboard navigation
+- Installable on supported mobile and desktop browsers.
+- Responsive layouts, dark and light themes, and touch-friendly controls.
 
 ## Technology Stack
 
-**Frontend:** Vanilla JavaScript (ES2020+), Service Worker API, IndexedDB, WebRTC
-**Build System:** Vite 7.3.1, Babel 7.29.0, ESLint 9.39.2
-**Testing:** Jest 30.2.0, JSDOM 30.2.0
-**Cloud Infrastructure:** Cloudflare Pages, Workers, R2 Object Storage
-**Dependencies:** PeerJS 1.5.5, PDF.js 6.5.438, Phosphor Icons 2.1.1
+- **Frontend:** Vanilla JavaScript ES modules, CSS, Service Worker API, Cache API, IndexedDB, WebRTC
+- **Build:** Vite 7; Babel is used by the Jest test setup
+- **Tests:** Jest 30 with JSDOM and Node test projects
+- **Hosting and storage:** Cloudflare Pages Functions and R2
+- **Libraries:** PDF.js, PeerJS, html5-qrcode, qrcode; Phosphor icons are vendored
+
+The dependency manifest and lockfile are the source of truth for package versions.
 
 ## Architecture Overview
 
-The system operates on a client-centric architecture where business logic resides in the browser. The cloud infrastructure serves as an optional enhancement for resource synchronization and centralized catalog management.
+The browser owns the interface, offline cache, and direct device-to-device transfers. Cloudflare serves the app and public catalog, handles upload/catalog endpoints, and stores library files in R2.
 
 ```
-┌─────────────┐          ┌──────────────┐          ┌─────────────┐
-│   Browser   │◄────────►│  IndexedDB   │          │  Cloudflare │
-│ (UI + Logic)│          │  (Local DB)  │          │    Edge     │
-└──────┬──────┘          └──────────────┘          └──────┬──────┘
-       │                                                  │
-       │                  WebRTC P2P                      │
-       │◄────────────────────────────────────────────────►│
-       │                                                  │
-       └───────────────── HTTP/HTTPS ─────────────────────┘
+Browser PWA ── HTTPS (/api, /cdn) ── Cloudflare Pages Functions ── R2
+    │
+    ├── Cache API: app shell and pinned file bytes
+    ├── IndexedDB: Airshare transfer chunks
+    └── WebRTC DataChannel ◄──────────────────────────────► another browser
+                PeerJS provides online signaling
 ```
 
 **Key Components:**
 
-- **Store (store.js):** Centralized state management singleton
-- **P2P Service (p2p.js):** WebRTC connection management and file transfer
-- **Database Wrapper (db.js):** IndexedDB abstraction layer
-- **PDF Viewer (pdf-viewer.js):** Canvas-based PDF rendering
-- **Service Worker (sw.js):** Offline caching and fetch interception
-- **Router (ui/router.js):** Single-page application routing
+- **`src/store.js`:** catalog, settings, recent history, and pin management
+- **`src/p2p.js`:** online/offline pairing, chat, and file transfer
+- **`src/db.js`:** IndexedDB storage for transfer chunks
+- **`src/ui/viewer.js` and `src/pdf_viewer.js`:** media and PDF viewers
+- **`public/sw.js`:** app-shell caching and offline file handling
+- **`src/ui/router.js`:** single-page application navigation
 
 For detailed technical documentation, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -77,7 +69,7 @@ For detailed technical documentation, see [docs/ARCHITECTURE.md](docs/ARCHITECTU
 
 ### Prerequisites
 
-- Node.js >= 20.19.0 or >= 22.12.0
+- Node.js >= 22.12.0
 - npm >= 10.0.0
 
 ### Setup
@@ -101,18 +93,27 @@ The application will be available at `http://localhost:5173`.
 ### Development Mode
 
 ```bash
-# Start dev server with hot reload
+# Start the Vite frontend with hot reload
 npm run dev
-
-# Run linter
-npm run lint
 
 # Run tests
 npm test
 
+# Watch tests
+npm run test:watch
+
 # Run tests with coverage
 npm run test:coverage
 ```
+
+The Vite server does not run Cloudflare Pages Functions. To exercise the Pages Functions and local R2 binding, build first and then run:
+
+```bash
+npm run build
+npm run dev:preview
+```
+
+The local Pages preview listens on port `3000`.
 
 ### Production Build
 
@@ -128,64 +129,52 @@ Build output will be generated in the `dist/` directory.
 
 ### Deployment
 
-The project is configured for automatic deployment to Cloudflare Pages:
+Deploy manually to Cloudflare Pages with Wrangler:
 
 ```bash
-# Manual deployment
+npx wrangler login
 npm run deploy
 ```
 
-**Environment Configuration:**
+`npm run deploy` builds the project and deploys `dist/` to the Pages project named `techbros`. GitHub-triggered deployments require separate Pages/GitHub configuration.
 
-Create a `.env` file based on `.env.example`:
+**Secrets and R2 configuration:**
 
-```env
-# Cloudflare R2 Configuration
-BUCKET_NAME=techbros-uploads
-ACCOUNT_ID=your_cloudflare_account_id
-```
+- The R2 bucket binding `BUCKET` and bucket name `techbros-uploads` are configured in `wrangler.toml`.
+- Configure `UPLOAD_SECRET` as a Cloudflare Pages secret. Do not commit production secrets or use the example placeholder.
+- `VITE_TURN_*` values are compiled into the public client bundle; they are not secrets. Use short-lived TURN credentials.
 
-Cloudflare R2 binding is configured in `wrangler.toml`:
-
-```toml
-[[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "techbros-uploads"
-```
+See `.env.example` for the expected variable names. Follow Wrangler's Pages local-development guidance for local secrets.
 
 ### Resource Management
 
 ```bash
-# Add resource to local catalog (development)
+# Add files to the local resource catalog
 npm run add
 
-# Upload resources to R2 bucket
+# Upload catalog resources to R2
 npm run upload
 ```
+
+The upload command requires the appropriate Cloudflare/R2 credentials.
 
 ## Project Structure
 
 ```
 techbros/
-├── src/                    # Application source code
-│   ├── app.js              # Entry point
-│   ├── store.js            # State management
-│   ├── p2p.js              # WebRTC P2P service
-│   ├── db.js               # IndexedDB wrapper
-│   ├── pdf-viewer.js       # PDF rendering
-│   ├── ui/                 # UI components
-│   └── utils/              # Utilities (error handling, security, integrity)
-├── public/                 # Static assets
-│   ├── sw.js               # Service Worker
-│   ├── vendor/             # Third-party libraries
-│   └── fonts/              # Web fonts
-├── functions/              # Cloudflare Workers
-│   ├── api/                # API endpoints (list, upload)
-│   └── cdn/                # CDN proxy
-├── test/                   # Jest unit tests
-├── scripts/                # Build scripts
-├── docs/                   # Documentation
-└── dist/                   # Build output (generated)
+├── src/                    # Browser application, UI, viewers, and utilities
+├── public/                 # Static assets, vendored libraries, and service worker
+├── functions/
+│   ├── _lib/                # Shared Pages Function helpers
+│   ├── api/                 # Catalog and upload endpoints
+│   └── cdn/                 # R2 file delivery endpoint
+├── scripts/                # Catalog, upload, build, and deployment tools
+├── test/
+│   └── server/              # Pages Function and upload-flow tests
+├── docs/                   # Current and archived documentation
+├── index.html              # Application shell
+├── wrangler.toml           # Pages output directory and R2 binding
+└── dist/                   # Generated build output (ignored by Git)
 ```
 
 ## Testing
@@ -203,7 +192,9 @@ npm run test:watch
 npm run test:coverage
 ```
 
-**Test Coverage:**
+The suite is split into browser/JSDOM and Node/server projects. The latest recorded run passed 20 suites and 207 tests.
+
+**Coverage includes:**
 
 - Store state management
 - P2P transfer logic and IndexedDB integration
@@ -212,120 +203,38 @@ npm run test:coverage
 - File integrity verification
 - Upload flow integration
 
-## API Reference
+## Core Modules
 
-### Store API
+The application modules are internal implementation APIs rather than a separately versioned library:
 
-```javascript
-import { store } from './src/store.js';
+- `src/store.js` manages catalog data, settings, recent history, and pinned resources.
+- `src/p2p.js` manages Airshare pairing, chat, approval, and file transfer.
+- `src/db.js` stores and streams Airshare transfer chunks in IndexedDB.
+- `src/ui/viewer.js` selects the appropriate file viewer; `src/pdf_viewer.js` renders PDFs with PDF.js.
+- `functions/api/` and `functions/cdn/` implement the Cloudflare Pages catalog, upload, and file-delivery endpoints.
 
-// Initialize store
-await store.init();
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for data flows, endpoint behavior, and the current implementation roadmap.
 
-// Load resource
-const resource = await store.loadResource(resourceId);
+## Performance and Limits
 
-// Download from cloud
-await store.downloadResource(url, metadata);
-
-// Delete resource
-await store.deleteResource(resourceId);
-
-// Search resources
-const results = await store.search(query);
-```
-
-### P2P Service API
-
-```javascript
-import { p2p } from './src/p2p.js';
-
-// Initialize P2P (online mode)
-await p2p.init('unique-peer-id');
-
-// Generate QR code for offline sharing
-const qrData = await p2p.createManualOffer();
-
-// Send file
-await p2p.sendFile(resourceId, file);
-
-// Listen for events
-p2p.addEventListener('transfer-progress', (event) => {
-  console.log(`Progress: ${event.detail.progress}%`);
-});
-```
-
-### Database API
-
-```javascript
-import { db } from './src/db.js';
-
-// Initialize database
-await db.init();
-
-// Store resource metadata
-await db.addResource(metadata);
-
-// Store file chunks
-await db.addChunk(resourceId, chunkIndex, arrayBuffer);
-
-// Retrieve resource
-const resource = await db.getResource(resourceId);
-
-// Retrieve all chunks
-const chunks = await db.getChunks(resourceId);
-```
-
-## Performance
-
-**Optimization Strategies:**
-
-- **Code Splitting:** Vite automatically splits vendor libraries from application code
-- **Lazy Loading:** PDF.js and PeerJS loaded on-demand
-- **Virtual Scrolling:** Library view renders only visible items
-- **Web Worker Offloading:** Search operations run in dedicated worker thread
-- **Batch Writes:** P2P transfers write chunks to IndexedDB in batches to reduce transaction overhead
-- **Connection Pooling:** IndexedDB connection remains open to avoid repeated initialization
-
-**Benchmarks (Tested on Mid-Range Android Device):**
-
-- Application load time: <2s (cached)
-- PDF rendering (10MB file): <3s
-- P2P transfer speed: 2-5 MB/s (local network)
-- Search query execution: <100ms (1000 items)
+- PDF.js and Airshare modules are loaded on demand; search runs in a Web Worker.
+- The CDN endpoint supports byte-range requests for media seeking and PDF access.
+- Large incoming Airshare files are read from IndexedDB in chunks; file hashing currently reads the full file into memory.
+- Published benchmark figures are not maintained. Measure on target devices before making performance guarantees.
 
 ## Security
 
-**Security Measures:**
+**Current safeguards and limits:**
 
-- **Content Security Policy:** Strict CSP prevents XSS and restricts external connections
-- **Input Sanitization:** All user input sanitized before rendering
-- **File Integrity Verification:** SHA-256 hashing validates downloaded files
-- **Secure Context:** HTTPS required for Service Worker and WebRTC
-- **Origin Isolation:** No third-party scripts except PeerJS signaling
-
-**Threat Model:**
-
-The application assumes a benign network environment for P2P transfers. For sensitive data, additional end-to-end encryption should be implemented.
+- A Content Security Policy is configured in `public/_headers`; it reduces the allowed script and connection sources but is not a guarantee against every XSS issue.
+- Upload routes fail closed when `UPLOAD_SECRET` is not configured. Multipart upload parts, completion, and abort use a time-limited HMAC token.
+- New Airshare transfers include size and SHA-256 checks, and the recipient must approve incoming files. Older hashless transfers can only be size-checked.
+- The public library does not require reader accounts. Temporary Airshare device names are labels, not verified identities; only accept files from a peer you trust.
+- TURN credential exposure, effective rate limiting, and upload quota enforcement still need attention. See the [remaining work](docs/ARCHITECTURE.md#38-remaining-work-and-validation).
 
 ## Browser Support
 
-**Minimum Requirements:**
-
-- Chrome 90+ / Edge 90+
-- Firefox 88+
-- Safari 15.4+
-- Chrome Android 90+
-- Safari iOS 15.4+
-
-**Required APIs:**
-
-- Service Worker
-- IndexedDB
-- WebRTC DataChannel
-- File System Access API (optional, fallback to IndexedDB)
-- Web Workers
-- ES2020 features (BigInt, Optional Chaining, Nullish Coalescing)
+There is no maintained browser-version compatibility matrix. Use a current browser with ES modules, IndexedDB, Service Workers, Web Workers, and WebRTC DataChannels. QR scanning also requires camera access (`getUserMedia`) in a secure context such as HTTPS; typed-code pairing remains available when scanning is unavailable. Test camera and WebRTC behavior on the target mobile devices.
 
 ## Contributing
 
@@ -334,12 +243,12 @@ Contributions are welcome. Please follow these guidelines:
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/enhancement`)
 3. Commit changes with descriptive messages
-4. Run tests and linter (`npm test && npm run lint`)
+4. Run the tests and production build (`npm test && npm run build`)
 5. Push to your fork and submit a pull request
 
 **Coding Standards:**
 
-- Follow ESLint configuration (no console warnings, strict equality, curly braces)
+- Follow the existing formatting and module patterns
 - Write unit tests for new features
 - Update documentation for API changes
 - Use semantic commit messages
@@ -363,21 +272,17 @@ For issues, feature requests, or questions:
 - **Email:** mwangicollins391@gmail.com
 - **Repository:** [github.com/ny-collins/techbros](https://github.com/ny-collins/techbros)
 
-## Roadmap
+## Remaining Work
 
-**Planned Features:**
+- Validate online and offline QR pairing, camera permissions, chat, and bidirectional transfers on real phones and desktop browsers.
+- Align multipart upload's current 1 GiB initialization limit with the intended 500 MB cap; add effective rate limiting and enforce storage quotas.
+- Design and implement the proposed stable file IDs, D1 catalog, contributor invites, and removal/migration flow.
+- Address service-worker method/fallback behavior, resumable cloud uploads, bounded-memory transfer hashing, and TURN credential exposure.
+- Decide how removed-but-pinned files should behave, and document copyright, takedown, and personal-data policies.
 
-- End-to-end encryption for P2P transfers
-- Multi-peer simultaneous downloads
-- Offline-first PWA background sync
-- Progressive image loading
-- Advanced PDF annotations
+These are tracked with status and context in the [architecture document](docs/ARCHITECTURE.md#38-remaining-work-and-validation). Course-based organization and restricted collections remain deferred until needed.
 
-**Version History:**
-
-- **v3.0.0** (Current): Jest 30, Vite 7, music-metadata 11 upgrades, comprehensive test coverage
-- **v2.0.0:** Complete P2P implementation with resumable transfers
-- **v1.0.0:** Initial release with basic offline functionality
+The package version is currently `3.0.0`; see `package.json` for the release version.
 
 ---
 
