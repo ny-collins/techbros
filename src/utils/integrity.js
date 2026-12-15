@@ -1,5 +1,3 @@
-/* === FILE INTEGRITY UTILITIES === */
-
 export const integrity = {    async calculateFileHash(file) {
         try {
             const buffer = await file.arrayBuffer();
@@ -23,13 +21,13 @@ export const integrity = {    async calculateFileHash(file) {
         try {
             const totalSize = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
             const combined = new Uint8Array(totalSize);
-            
+
             let offset = 0;
             for (const chunk of chunks) {
                 combined.set(new Uint8Array(chunk), offset);
                 offset += chunk.byteLength;
             }
-            
+
             const hashBuffer = await crypto.subtle.digest('SHA-256', combined);
             const hashArray = Array.from(new Uint8Array(hashBuffer));
             return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
@@ -59,23 +57,23 @@ export const integrity = {    async calculateFileHash(file) {
             if (!metadata || !metadata.hash || metadata.size === undefined) {
                 return true;
             }
-            
+
             if (!receivedFile) {
                 throw new Error('Received file is null or undefined');
             }
-            
+
             if (receivedFile.size !== metadata.size) {
                 console.warn('[Integrity] Size mismatch:', receivedFile.size, 'vs', metadata.size);
                 return false;
             }
-            
+
             const receivedHash = await this.calculateFileHash(receivedFile);
             const isValid = this.verifyHash(metadata.hash, receivedHash);
-            
+
             if (!isValid) {
                 console.warn('[Integrity] Hash mismatch:', receivedHash, 'vs', metadata.hash);
             }
-            
+
             return isValid;
         } catch (error) {
             console.error('[Integrity] File verification failed:', error);

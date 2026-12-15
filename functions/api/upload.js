@@ -1,8 +1,6 @@
-// functions/api/upload.js
+import { checkUploadAuth } from '../_lib/auth.js';
 
-/* === CONSTANTS === */
-
-const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
+const MAX_FILE_SIZE = 500 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = [
     'application/pdf', 'text/plain', 'text/markdown', 'text/html',
     'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -12,64 +10,59 @@ const ALLOWED_MIME_TYPES = [
     'audio/mpeg', 'audio/wav', 'audio/ogg', 'video/mp4', 'video/webm', 'video/ogg',
     'application/zip', 'application/x-zip-compressed'
 ];
-const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
+const RATE_LIMIT_WINDOW = 60 * 1000;
 const RATE_LIMIT_MAX_UPLOADS = 10;
-
-/* === RATE LIMITING === */
 
 const rateLimitMap = new Map();
 
 function isRateLimited(clientIP) {
     const now = Date.now();
     const clientData = rateLimitMap.get(clientIP) || { count: 0, windowStart: now };
-    
+
     if (now - clientData.windowStart > RATE_LIMIT_WINDOW) {
         clientData.count = 0;
         clientData.windowStart = now;
     }
-    
+
     clientData.count++;
     rateLimitMap.set(clientIP, clientData);
-    
+
     return clientData.count > RATE_LIMIT_MAX_UPLOADS;
 }
-
-/* === VALIDATION === */
 
 function validateFile(filename, contentType, contentLength) {
     if (!filename || filename.length > 255) {
         return { valid: false, error: 'Invalid filename' };
     }
-    
+
     if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
         return { valid: false, error: 'Filename contains invalid characters' };
     }
-    
+
     if (!contentType || !ALLOWED_MIME_TYPES.includes(contentType)) {
         return { valid: false, error: 'File type not allowed' };
     }
-    
+
     if (!contentLength || contentLength > MAX_FILE_SIZE) {
         return { valid: false, error: 'File size exceeds limit (500MB max)' };
     }
-    
+
     return { valid: true };
 }
 
-/* === HANDLER === */
-
 export async function onRequestPut({ request, env }) {
   const clientIP = request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "unknown";
-  
+
   if (isRateLimited(clientIP)) {
     return new Response("Rate limit exceeded. Try again later.", { status: 429 });
   }
 
-  const authHeader = request.headers.get("X-Custom-Auth");
-  const CORRECT_PIN = env.UPLOAD_SECRET || "1234";
-
-  if (authHeader !== CORRECT_PIN) {
-    return new Response("Unauthorized: Wrong PIN", { status: 401 });
+  const auth = await checkUploadAuth(request, env);
+  if (!auth.ok) {
+    return new Response(
+      auth.status === 401 ? "Unauthorized: Wrong PIN" : auth.error,
+      { status: auth.status }
+    );
   }
 
   const url = new URL(request.url);
@@ -83,8 +76,13 @@ export async function onRequestPut({ request, env }) {
   }
 
   try {
+    const existing = await env.BUCKET.head(filename);
+    if (existing) {
+      return new Response("A file with this name already exists. Rename it and try again.", { status: 409 });
+    }
+
     await env.BUCKET.put(filename, request.body, {
-      httpMetadata: { 
+      httpMetadata: {
         contentType: contentType,
         cacheControl: "public, max-age=31536000"
       },

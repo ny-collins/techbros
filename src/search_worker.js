@@ -1,5 +1,3 @@
-/* === HANDLER === */
-
 self.onmessage = function(e) {
     const { query, resources } = e.data;
 
@@ -28,8 +26,6 @@ self.onmessage = function(e) {
 
     self.postMessage({ results });
 };
-
-/* === UTILITIES === */
 
 function levenshtein(a, b) {
     if (a.length === 0) return b.length;

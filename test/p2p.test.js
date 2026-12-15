@@ -1,13 +1,18 @@
 import { p2p } from '../src/p2p.js';
-
-/* === MOCKS === */
+import { Peer } from 'peerjs';
+import { security } from '../src/utils/security.js';
 
 jest.mock('peerjs', () => {
     return {
         Peer: jest.fn().mockImplementation(() => ({
             on: jest.fn(),
             destroy: jest.fn(),
-            connect: jest.fn()
+            connect: jest.fn(() => ({
+                open: true,
+                on: jest.fn(),
+                send: jest.fn(),
+                close: jest.fn()
+            }))
         }))
     };
 });
@@ -29,11 +34,10 @@ global.RTCPeerConnection = jest.fn().mockImplementation(() => ({
     close: jest.fn()
 }));
 
-/* === TESTS === */
-
 describe('P2PService', () => {
     beforeEach(() => {
         p2p.destroy();
+        p2p.endSession();
         jest.clearAllMocks();
     });
 
@@ -42,14 +46,90 @@ describe('P2PService', () => {
             const promise = p2p.init();
             expect(p2p.mode).toBe('online');
         });
+
+        test('uses an app-prefixed 80-bit pairing code', () => {
+            void p2p.init();
+
+            expect(Peer).toHaveBeenCalledWith(
+                expect.stringMatching(/^techbros-airshare-[A-HJ-NP-Z2-9]{16}$/),
+                expect.objectContaining({ config: expect.any(Object) })
+            );
+            expect(security.isValidPairingCode('ABCDEFGHJKLMNPQR')).toBe(true);
+            expect(security.isValidPairingCode('1234')).toBe(false);
+        });
+
+        test('connects only to a valid app-prefixed pairing code', () => {
+            void p2p.init();
+            const peer = Peer.mock.results.at(-1).value;
+
+            p2p.connect('abcdefghjklmnpqr');
+            p2p.connect('1234');
+
+            expect(peer.connect).toHaveBeenCalledTimes(1);
+            expect(peer.connect).toHaveBeenCalledWith('techbros-airshare-ABCDEFGHJKLMNPQR', expect.any(Object));
+        });
+
+        test('exchanges temporary peer names over the online data channel', () => {
+            p2p.beginSession();
+            p2p.mode = 'online';
+            const handlers = {};
+            const connection = {
+                peer: 'remote-peer-id',
+                on: jest.fn((event, handler) => { handlers[event] = handler; }),
+                send: jest.fn(),
+                close: jest.fn()
+            };
+
+            p2p._handleConnection(connection);
+            handlers.open();
+            handlers.data({ type: 'peer-info', name: 'Amber Lynx' });
+
+            expect(connection.send).toHaveBeenCalledWith({
+                type: 'peer-info',
+                name: p2p.deviceName
+            });
+            expect(p2p.remoteName).toBe('Amber Lynx');
+            p2p._stopHeartbeat();
+        });
     });
 
     describe('Manual Mode (Offline)', () => {
+        test('assigns a temporary name and announces it when the manual channel opens', async () => {
+            const peerInfo = jest.fn();
+            p2p.addEventListener('peer-info', peerInfo);
+            await p2p.initManual(true);
+
+            const deviceName = p2p.deviceName;
+            expect(deviceName).toMatch(/^[A-Za-z]+ [A-Za-z]+$/);
+
+            p2p.manualService.dataChannel.onopen();
+
+            expect(p2p.manualService.dataChannel.send).toHaveBeenCalledWith(
+                JSON.stringify({ type: 'peer-info', name: deviceName })
+            );
+
+            p2p.manualService.dispatchEvent(new CustomEvent('data', {
+                detail: { type: 'peer-info', name: 'Sunny Otter' }
+            }));
+
+            expect(p2p.remoteName).toBe('Sunny Otter');
+            expect(peerInfo).toHaveBeenCalledWith(expect.objectContaining({
+                detail: { name: 'Sunny Otter' }
+            }));
+
+            p2p.manualService.dispatchEvent(new CustomEvent('data', {
+                detail: { type: 'peer-info', name: '<img src=x>' }
+            }));
+            expect(p2p.remoteName).toBe('Sunny Otter');
+            p2p.removeEventListener('peer-info', peerInfo);
+        });
+
         test('initializes ManualP2PService', async () => {
             await p2p.initManual(true);
             expect(p2p.mode).toBe('manual');
             expect(p2p.manualService).toBeDefined();
             expect(p2p.manualService.isHost).toBe(true);
+            expect(global.RTCPeerConnection).toHaveBeenLastCalledWith({ iceServers: [] });
         });
 
         test('generates signal ready event', async () => {
@@ -73,6 +153,37 @@ describe('P2PService', () => {
 
             expect(p2p.manualService.peerConnection.setRemoteDescription).toHaveBeenCalled();
         });
+
+        test('reports connected only after the manual data channel opens', async () => {
+            const connected = jest.fn();
+            p2p.addEventListener('connected', connected, { once: true });
+            await p2p.initManual(true);
+
+            p2p.manualService.peerConnection.connectionState = 'connected';
+            p2p.manualService.peerConnection.onconnectionstatechange();
+            expect(connected).not.toHaveBeenCalled();
+
+            p2p.manualService.dataChannel.onopen();
+            expect(connected).toHaveBeenCalledWith(expect.objectContaining({
+                detail: { peer: 'Manual Peer' }
+            }));
+        });
+
+        test('reports when manual ICE negotiation fails', async () => {
+            const error = jest.fn();
+            p2p.addEventListener('error', error, { once: true });
+            await p2p.initManual(true);
+
+            p2p.manualService.peerConnection.connectionState = 'failed';
+            p2p.manualService.peerConnection.onconnectionstatechange();
+
+            expect(error).toHaveBeenCalledWith(expect.objectContaining({
+                detail: {
+                    message: expect.stringMatching(/same Wi-Fi or hotspot.*network allows devices/i)
+                }
+            }));
+        });
+
     });
 
     describe('File Sending', () => {

@@ -1,28 +1,34 @@
-// functions/api/list.js
+function titleFromKey(key) {
+  return key.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+}
 
-/* === HANDLER === */
+async function listAll(bucket) {
+  const objects = [];
+  let cursor;
+
+  do {
+    const page = await bucket.list({ cursor });
+    objects.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+
+  return objects;
+}
 
 export async function onRequestGet({ env }) {
   try {
-    const list = await env.BUCKET.list();
-    const objects = list.objects;
+    const objects = await listAll(env.BUCKET);
 
-    // DEBUG: Log matches
-    console.log("R2 Objects Sample:", objects.slice(0, 5).map(o => o.key));
-
-    // Create a set of cover image keys for fast lookup
     const covers = new Set(objects.filter(o => o.key.endsWith('.cover.jpg')).map(o => o.key));
 
     const resources = objects
-      .filter(item => !item.key.endsWith('.cover.jpg')) // Don't list covers as standalone resources
+      .filter(item => !item.key.endsWith('.cover.jpg'))
       .map(item => {
         const coverKey = `${item.key}.cover.jpg`;
-        if (covers.has(coverKey)) console.log(`Matched cover for: ${item.key}`);
-        else if (item.key.endsWith('.mp3')) console.log(`Missed cover for: ${item.key} (Expected: ${coverKey})`);
-        
+
         return {
           id: item.key,
-          title: item.key.split('.')[0].replace(/_/g, ' '),
+          title: titleFromKey(item.key),
           type: determineType(item.key),
           url: `/cdn/${item.key}`,
           cover: covers.has(coverKey) ? `/cdn/${coverKey}` : null,
@@ -40,15 +46,16 @@ export async function onRequestGet({ env }) {
   }
 }
 
-/* === UTILITIES === */
-
 function determineType(filename) {
-  if (filename.endsWith('.pdf')) return 'pdf';
-  if (filename.match(/\.(mp3|wav|ogg)$/)) return 'audio';
-  if (filename.match(/\.(mp4|webm|ogv)$/)) return 'video';
-  if (filename.match(/\.(jpg|png|webp|jpeg|gif|svg)$/)) return 'image';
-  if (filename.match(/\.(zip|rar|7z|tar|gz)$/)) return 'archive';
-  if (filename.match(/\.(txt|md|html|css|js|json)$/)) return 'text';
-  if (filename.match(/\.(doc|docx|xls|xlsx|ppt|pptx)$/)) return 'document';
+  const name = filename.toLowerCase();
+  if (name.endsWith('.pdf')) return 'pdf';
+  if (name.match(/\.(mp3|wav|ogg)$/)) return 'audio';
+  if (name.match(/\.(mp4|webm|ogv)$/)) return 'video';
+  if (name.match(/\.(jpg|png|webp|jpeg|gif|svg)$/)) return 'image';
+  if (name.match(/\.(zip|rar|7z|tar|gz)$/)) return 'archive';
+  if (name.match(/\.(txt|md|html|css|js|json)$/)) return 'text';
+  if (name.match(/\.(doc|docx)$/)) return 'word';
+  if (name.match(/\.(ppt|pptx)$/)) return 'presentation';
+  if (name.match(/\.(xls|xlsx)$/)) return 'spreadsheet';
   return 'unknown';
 }

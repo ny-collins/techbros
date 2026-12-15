@@ -2,8 +2,6 @@ import { store } from './store.js';
 import { ui } from './ui.js';
 import { SnowSystem } from './ui/snow.js';
 
-/* === SPLASH SCREEN MANAGER === */
-
 const splashScreen = {
     elements: {
         screen: document.getElementById('splash-screen'),
@@ -69,8 +67,6 @@ const splashScreen = {
     }
 };
 
-/* === BOOTSTRAP === */
-
 const bootApp = async () => {
     splashScreen.setupSkip();
     splashScreen.updateProgress(10, 'Loading application...');
@@ -109,8 +105,6 @@ const bootApp = async () => {
     } catch (error) {
         console.error('[App] Snow system initialization failed:', error);
     }
-
-    /* === SERVICE WORKER === */
 
     if ('serviceWorker' in navigator) {
         const registerSW = async () => {

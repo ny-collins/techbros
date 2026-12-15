@@ -4,8 +4,6 @@ import { router } from './ui/router.js';
 import { library } from './ui/library.js';
 import { viewer } from './ui/viewer.js';
 
-/* === DYNAMIC IMPORTS === */
-
 let p2p = null;
 let p2pUI = null;
 
@@ -20,22 +18,20 @@ class UIManager {
         this.p2pLoaded = false;
     }
 
-    /* === DYNAMIC LOADING === */
-
     async loadP2PModules() {
         if (this.p2pLoaded) return { p2p, p2pUI };
-        
+
         try {
             const [p2pModule, p2pUIModule] = await Promise.all([
                 import('./p2p.js'),
                 import('./ui/p2p_ui.js')
             ]);
-            
+
             p2p = p2pModule.p2p;
             p2pUI = p2pUIModule.p2pUI;
             this.modules.p2pUI = p2pUI;
             this.p2pLoaded = true;
-            
+
             return { p2p, p2pUI };
         } catch (error) {
             console.error('[UI] Failed to load P2P modules:', error);
@@ -43,11 +39,9 @@ class UIManager {
         }
     }
 
-    /* === INITIALIZATION === */
-
     init() {
         this._setupGlobalErrorHandler();
-        
+
         common.init();
         viewer.init(router);
         library.init(router, viewer);
@@ -83,28 +77,26 @@ class UIManager {
 
     async _initP2PView() {
         if (this.p2pLoaded) return;
-        
+
         try {
-            const loadingToast = common.showToast('Loading P2P module...', 'info', 0);
-            
-            const { p2p: p2pModule, p2pUI: p2pUIModule } = await this.loadP2PModules();
-            
+            const loadingToast = common.showToast('Loading Airshare...', 'info', 0);
+
+            const { p2pUI: p2pUIModule } = await this.loadP2PModules();
+
             p2pUIModule.init();
-            await p2pModule.init();
-            
+
             if (typeof router !== 'undefined' && router.setP2PUI) {
                 router.setP2PUI(p2pUIModule);
             }
-            
+
             if (loadingToast) loadingToast.remove();
-            common.showToast('P2P ready!', 'success');
+            common.showToast('Airshare is ready!', 'success');
         } catch (error) {
-            common.showToast('Failed to load P2P features', 'error');
+            console.error('[Airshare] Failed to load service:', error);
+            common.showToast('Failed to load Airshare', 'error');
             router.navigateTo('library');
         }
     }
-
-    /* === EXPORT DATA SETUP === */
 
     _setupExportButtons() {
         const exportSettingsBtn = document.getElementById('btn-export-settings');
@@ -131,8 +123,6 @@ class UIManager {
             versionElement.textContent = `Version ${pkg.version}`;
         }
     }
-
-    /* === PWA INSTALLATION === */
 
     async _checkInstallation() {
         let deferredPrompt;
@@ -194,27 +184,25 @@ class UIManager {
             common.showToast('App installed successfully!', 'success');
         });
     }
-    
-    /* === PHASE 3: ERROR HANDLING === */
-    
+
     _setupGlobalErrorHandler() {
         window.addEventListener('store:error', (e) => {
             const { message, context } = e.detail;
             console.error(`[Store Error - ${context}]:`, message);
             common.showToast(message, 'error');
         });
-        
+
         window.addEventListener('p2p:error', (e) => {
             const { message, context } = e.detail;
             console.error(`[P2P Error - ${context}]:`, message);
             common.showToast(message, 'error');
         });
-        
+
         window.addEventListener('unhandledrejection', (e) => {
             console.error('[Unhandled Promise Rejection]:', e.reason);
-            
+
             if (e.reason === 'cancelled') return;
-            
+
             const message = e.reason?.message || e.reason || 'An unexpected error occurred';
             if (!message.includes('Failed to fetch')) {
                 common.showToast(`Error: ${message}`, 'error');

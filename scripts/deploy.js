@@ -1,28 +1,26 @@
 import { spawn } from 'child_process';
 import chalk from 'chalk';
 
-/* === DEPLOYMENT SCRIPT === */
-
 const runCommand = (command, args, options = {}) => {
     return new Promise((resolve, reject) => {
-        const proc = spawn(command, args, { 
-            stdio: 'inherit', 
+        const proc = spawn(command, args, {
+            stdio: 'inherit',
             shell: true,
             ...options
         });
-        
+
         proc.on('close', (code) => {
             if (code === 0) resolve();
             else reject(new Error(`Command failed with code ${code}`));
         });
-        
+
         proc.on('error', reject);
     });
 };
 
 const checkPrerequisites = async () => {
     console.log(chalk.blue('🔍 Checking prerequisites...'));
-    
+
     try {
         await runCommand('npx', ['wrangler', '--version'], { stdio: 'pipe' });
         console.log(chalk.green('  ✓ Wrangler CLI available'));
@@ -31,7 +29,7 @@ const checkPrerequisites = async () => {
         console.log(chalk.yellow('    Run: npm install -g wrangler'));
         process.exit(1);
     }
-    
+
     try {
         await runCommand('npx', ['wrangler', 'whoami'], { stdio: 'pipe' });
         console.log(chalk.green('  ✓ Cloudflare authentication verified'));
@@ -47,19 +45,17 @@ const deploy = async () => {
     console.log(chalk.cyan.bold('🚀 TechBros Library Deployment'));
     console.log(chalk.gray('    Deploying to Cloudflare Pages'));
     console.log(chalk.gray('    -------------------------------\n'));
-    
+
     await checkPrerequisites();
-    
+
     try {
-        // Build the project
         console.log(chalk.blue('\n📦 Building project...'));
         await runCommand('npm', ['run', 'build']);
         console.log(chalk.green('  ✓ Build completed'));
-        
-        // Deploy to Cloudflare Pages
+
         console.log(chalk.blue('\n🌐 Deploying to Cloudflare Pages...'));
         await runCommand('npx', ['wrangler', 'pages', 'deploy', 'dist', '--project-name', 'techbros', '--commit-dirty=true']);
-        
+
         console.log(chalk.green('\n🎉 Deployment successful!'));
         console.log(chalk.gray('   Your app is now live at: https://techbros.pages.dev'));
     } catch (error) {

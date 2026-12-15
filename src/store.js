@@ -1,6 +1,11 @@
 import { security } from './utils/security.js';
 import { errorHandler } from './utils/errorHandler.js';
 
+const PINNED_CACHE = 'techbros-pinned-v1';
+const LEGACY_RESOURCE_CACHE = 'techbros-resources-v1';
+const PINNED_KEY = 'techbros_pinned';
+const PINNED_META_KEY = 'techbros_pinned_meta';
+
 class Store {
     constructor() {
         const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -9,7 +14,8 @@ class Store {
             resources: [],
             settings: {
                 theme: systemTheme,
-                layout: 'grid',
+                layout: 'list',
+                sortBy: 'recent',
                 lastSeen: Date.now()
             },
             pinned: [],
@@ -20,37 +26,182 @@ class Store {
         };
     }
 
-    /* === INITIALIZATION === */
-
     async init() {
         this._loadSettings();
         this._loadPinned();
         await this._fetchResources();
+        await this.reconcilePins();
+        this._loadRecent();
         console.log('[Store] Initialized with', this.state.resources.length, 'resources.');
     }
 
-    /* === PINNING LOGIC === */
-
-    _loadPinned() {
-        const saved = localStorage.getItem('techbros_pinned');
-        if (saved) {
-            try {
-                this.state.pinned = JSON.parse(saved);
-            } catch (e) {
-                this.state.pinned = [];
-            }
+    _readJson(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+        } catch (error) {
+            return fallback;
         }
     }
 
-    _savePinned() {
-        localStorage.setItem('techbros_pinned', JSON.stringify(this.state.pinned));
+    _loadPinned() {
+        const pinned = this._readJson(PINNED_KEY, []);
+        const meta = this._readJson(PINNED_META_KEY, {});
+        this.state.pinned = Array.isArray(pinned) ? pinned : [];
+        this.state.pinnedMeta = meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+        this.state.pinnedMissing = [];
     }
 
-    async togglePin(resourceId) {
+    _savePinned() {
+        localStorage.setItem(PINNED_KEY, JSON.stringify(this.state.pinned));
+        localStorage.setItem(PINNED_META_KEY, JSON.stringify(this.state.pinnedMeta));
+    }
+
+    _pinRecord(resource) {
+        return { ...resource, pinnedAt: Date.now() };
+    }
+
+    _pinUrl(resourceId) {
+        const meta = (this.state.pinnedMeta || {})[resourceId];
+        if (meta && meta.url) return meta.url;
         const resource = this.state.resources.find(r => r.id === resourceId);
+        if (resource && resource.url) return resource.url;
+        return `/cdn/${resourceId}`;
+    }
+
+    async requestPersistence() {
+        try {
+            if (!navigator.storage || !navigator.storage.persist) return false;
+            if (navigator.storage.persisted && await navigator.storage.persisted()) return true;
+            return await navigator.storage.persist();
+        } catch (error) {
+            console.warn('[Store] Persistent storage request failed:', error);
+            return false;
+        }
+    }
+
+    async reconcilePins() {
+        if (typeof caches === 'undefined') return;
+
+        try {
+            const pinnedCache = await caches.open(PINNED_CACHE);
+            const legacyCache = await caches.open(LEGACY_RESOURCE_CACHE);
+            const missing = [];
+            let changed = false;
+
+            for (const id of this.state.pinned) {
+                if (!this.state.pinnedMeta[id]) {
+                    const resource = this.state.resources.find(r => r.id === id);
+                    if (resource) {
+                        this.state.pinnedMeta[id] = this._pinRecord(resource);
+                        changed = true;
+                    }
+                }
+
+                const url = this._pinUrl(id);
+                if (await pinnedCache.match(url)) continue;
+
+                const legacy = await legacyCache.match(url);
+                if (legacy) {
+                    await pinnedCache.put(url, legacy);
+                } else {
+                    missing.push(id);
+                }
+            }
+
+            this.state.pinnedMissing = missing;
+            if (changed) this._savePinned();
+
+            if (missing.length > 0) {
+                window.dispatchEvent(new CustomEvent('store:pins-missing', {
+                    detail: { ids: missing }
+                }));
+            }
+        } catch (error) {
+            console.warn('[Store] Pin reconciliation failed:', error);
+        }
+    }
+
+    async downloadResource(resource, progressCallback) {
+        if (!resource?.url) throw new Error('Resource URL is missing');
+
+        const response = await errorHandler.safeFetch(resource.url);
+        if (!response.ok) throw new Error(`Download failed: ${response.status} ${response.statusText}`);
+
+        const contentLength = Number(response.headers.get('content-length')) || resource.size || 0;
+        let blob;
+
+        if (progressCallback && response.body?.getReader) {
+            const reader = response.body.getReader();
+            const chunks = [];
+            let received = 0;
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                chunks.push(value);
+                received += value.byteLength;
+                progressCallback(contentLength ? Math.round((received / contentLength) * 100) : 0, received, contentLength);
+            }
+
+            blob = new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+        } else {
+            blob = await response.blob();
+        }
+
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = resource.id || resource.title || 'download';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return blob;
+    }
+
+    _loadRecent() {
+        const recent = this._readJson('techbros_recent', []);
+        this.state.recent = Array.isArray(recent) ? recent.slice(0, 20) : [];
+    }
+
+    markRecent(resource, extra = {}) {
+        if (!resource?.id) return;
+        const previous = (this.state.recent || []).filter(item => item.id !== resource.id);
+        const entry = {
+            id: resource.id,
+            title: resource.title,
+            type: resource.type,
+            url: resource.url,
+            size: resource.size,
+            date: resource.date,
+            cover: resource.cover,
+            isCloud: resource.isCloud,
+            openedAt: Date.now(),
+            ...extra
+        };
+        this.state.recent = [entry, ...previous].slice(0, 20);
+        localStorage.setItem('techbros_recent', JSON.stringify(this.state.recent));
+    }
+
+    getRecentResources() {
+        return this.state.recent || [];
+    }
+
+    clearRecent() {
+        this.state.recent = [];
+        localStorage.setItem('techbros_recent', JSON.stringify(this.state.recent));
+    }
+
+    async togglePin(resourceId, progressCallback) {
+        if (!this.state.pinnedMeta) this.state.pinnedMeta = {};
+
+        const resource = this.state.resources.find(r => r.id === resourceId)
+            || this.state.pinnedMeta[resourceId];
+
         if (!resource) {
             window.dispatchEvent(new CustomEvent('store:error', {
-                detail: { 
+                detail: {
                     message: 'Resource not found',
                     context: 'pin'
                 }
@@ -60,19 +211,42 @@ class Store {
 
         return await errorHandler.safeIDBOperation(async () => {
             const isPinned = this.state.pinned.includes(resourceId);
-            const cacheName = 'techbros-resources-v1';
-            const cache = await caches.open(cacheName);
-            
+            const cache = await caches.open(PINNED_CACHE);
+
             if (isPinned) {
-                await cache.delete(resource.url);
+                const url = this._pinUrl(resourceId);
+                await cache.delete(url);
+                const legacyCache = await caches.open(LEGACY_RESOURCE_CACHE);
+                await legacyCache.delete(url);
                 this.state.pinned = this.state.pinned.filter(id => id !== resourceId);
+                delete this.state.pinnedMeta[resourceId];
+                this.state.pinnedMissing = (this.state.pinnedMissing || []).filter(id => id !== resourceId);
             } else {
                 const response = await errorHandler.safeFetch(resource.url);
                 if (!response.ok) {
                     throw new Error(`Failed to fetch resource for caching: ${response.status} ${response.statusText}`);
                 }
-                await cache.put(resource.url, response);
+                let responseToCache = response;
+                if (progressCallback && response.body?.getReader) {
+                    const contentLength = Number(response.headers.get('content-length')) || resource.size || 0;
+                    const reader = response.body.getReader();
+                    const chunks = [];
+                    let received = 0;
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        chunks.push(value);
+                        received += value.byteLength;
+                        progressCallback(contentLength ? Math.round((received / contentLength) * 100) : 0, received, contentLength);
+                    }
+                    responseToCache = new Response(new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' }), {
+                        headers: response.headers
+                    });
+                }
+                await cache.put(resource.url, responseToCache);
                 this.state.pinned.push(resourceId);
+                this.state.pinnedMeta[resourceId] = this._pinRecord(resource);
+                this.requestPersistence();
             }
 
             this._savePinned();
@@ -84,13 +258,25 @@ class Store {
         return this.state.pinned.includes(resourceId);
     }
 
+    isAvailableOffline(resourceId) {
+        return this.state.pinned.includes(resourceId)
+            && !(this.state.pinnedMissing || []).includes(resourceId);
+    }
+
     getPinnedResources() {
-        return this.state.resources.filter(r => this.state.pinned.includes(r.id));
+        const meta = this.state.pinnedMeta || {};
+        const inCatalogue = this.state.resources.filter(r => this.state.pinned.includes(r.id));
+        const known = new Set(inCatalogue.map(r => r.id));
+        const offlineOnly = this.state.pinned
+            .filter(id => !known.has(id))
+            .map(id => meta[id])
+            .filter(Boolean);
+        return [...inCatalogue, ...offlineOnly];
     }
 
     async _fetchResources() {
         try {
-            const staticPromise = errorHandler.safeFetch('/resources.json', { 
+            const staticPromise = errorHandler.safeFetch('/resources.json', {
                 cache: 'no-cache'
             })
                 .then(res => res.json())
@@ -114,19 +300,19 @@ class Store {
             ]);
 
             const resourceMap = new Map();
-            
+
             staticData.forEach(resource => {
                 if (resource.id) {
                     resourceMap.set(resource.id, { ...resource, source: 'static' });
                 }
             });
-            
+
             cloudData.forEach(resource => {
                 if (resource.id) {
                     resourceMap.set(resource.id, { ...resource, source: 'cloud' });
                 }
             });
-            
+
             const unified = Array.from(resourceMap.values());
 
             unified.sort((a, b) => {
@@ -136,10 +322,10 @@ class Store {
             });
 
             this.state.resources = unified;
-            
+
             if (staticData.length === 0 && cloudData.length === 0) {
                 window.dispatchEvent(new CustomEvent('store:error', {
-                    detail: { 
+                    detail: {
                         message: 'Unable to load resources. Check your connection.',
                         context: 'fetch'
                     }
@@ -151,8 +337,6 @@ class Store {
         }
     }
 
-    /* === UPLOAD CAPABILITY === */
-
     async uploadResource(file, pin, progressCallback) {
         let safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         safeName = safeName.replace(/_+/g, '_').substring(0, 255);
@@ -163,7 +347,7 @@ class Store {
         };
 
         const MULTIPART_THRESHOLD = 10 * 1024 * 1024;
-        
+
         if (file.size <= MULTIPART_THRESHOLD) {
             return await this._simpleUpload(file, safeName, pin, progressCallback);
         } else {
@@ -173,7 +357,7 @@ class Store {
 
     async _simpleUpload(file, safeName, pin, progressCallback) {
         const url = `/api/upload?filename=${encodeURIComponent(safeName)}`;
-        
+
         const response = await fetch(url, {
             method: 'PUT',
             headers: {
@@ -189,12 +373,12 @@ class Store {
         }
 
         const result = await response.json();
-        
+
         if (progressCallback) progressCallback(100, file.size, file.size);
 
         const newResource = {
             id: result.key,
-            title: result.key.split('.')[0].replace(/_/g, ' '),
+            title: this._titleFromKey(result.key),
             type: this._determineType(file.name),
             url: `/cdn/${result.key}`,
             size: file.size,
@@ -210,7 +394,7 @@ class Store {
     async _multipartUpload(file, safeName, pin, progressCallback) {
         const CHUNK_SIZE = 6 * 1024 * 1024;
         const MAX_RETRIES = 3;
-        
+
         const headers = {
             'X-Custom-Auth': pin,
             'Content-Type': 'application/json'
@@ -218,6 +402,7 @@ class Store {
 
         let uploadId = null;
         let key = safeName;
+        let tokenHeaders = null;
 
         try {
             const initResponse = await fetch('/api/upload_init', {
@@ -239,6 +424,14 @@ class Store {
             uploadId = initData.uploadId;
             key = initData.key;
 
+            if (!initData.token) {
+                throw new Error('The upload server did not return an upload token');
+            }
+            tokenHeaders = {
+                'X-Upload-Token': initData.token,
+                'Content-Type': 'application/json'
+            };
+
             const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
             const uploadedParts = [];
             let uploadedBytes = 0;
@@ -255,11 +448,11 @@ class Store {
                 while (attempt < MAX_RETRIES && !partUploaded) {
                     try {
                         const partUrl = `/api/upload_part?key=${encodeURIComponent(key)}&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`;
-                        
+
                         const partResponse = await fetch(partUrl, {
                             method: 'PUT',
                             headers: {
-                                'X-Custom-Auth': pin,
+                                'X-Upload-Token': tokenHeaders['X-Upload-Token'],
                                 'Content-Type': 'application/octet-stream'
                             },
                             body: chunk
@@ -287,7 +480,7 @@ class Store {
                     } catch (err) {
                         lastError = err;
                         attempt++;
-                        
+
                         if (attempt < MAX_RETRIES) {
                             await new Promise(resolve => setTimeout(resolve, Math.pow(2, attempt) * 1000));
                         }
@@ -301,7 +494,7 @@ class Store {
 
             const completeResponse = await fetch('/api/upload_complete', {
                 method: 'POST',
-                headers: headers,
+                headers: tokenHeaders,
                 body: JSON.stringify({
                     key: key,
                     uploadId: uploadId,
@@ -318,7 +511,7 @@ class Store {
 
             const newResource = {
                 id: result.key,
-                title: result.key.split('.')[0].replace(/_/g, ' '),
+                title: this._titleFromKey(result.key),
                 type: this._determineType(file.name),
                 url: `/cdn/${result.key}`,
                 size: file.size,
@@ -331,11 +524,11 @@ class Store {
             return newResource;
 
         } catch (err) {
-            if (uploadId && key) {
+            if (uploadId && key && tokenHeaders) {
                 try {
                     await fetch('/api/upload_abort', {
                         method: 'POST',
-                        headers: headers,
+                        headers: tokenHeaders,
                         body: JSON.stringify({ key, uploadId })
                     });
                 } catch (abortErr) {
@@ -346,18 +539,23 @@ class Store {
         }
     }
 
-    _determineType(filename) {
-        if (filename.endsWith('.pdf')) return 'pdf';
-        if (filename.match(/\.(mp3|wav|ogg)$/)) return 'audio';
-        if (filename.match(/\.(mp4|webm|ogv)$/)) return 'video';
-        if (filename.match(/\.(jpg|png|webp|jpeg|gif|svg)$/)) return 'image';
-        if (filename.match(/\.(zip|rar|7z|tar|gz)$/)) return 'archive';
-        if (filename.match(/\.(txt|md|html|css|js|json)$/)) return 'text';
-        if (filename.match(/\.(doc|docx|xls|xlsx|ppt|pptx)$/)) return 'document';
-        return 'unknown';
+    _titleFromKey(key) {
+        return key.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
     }
 
-    /* === STATE MANAGEMENT === */
+    _determineType(filename) {
+        const name = filename.toLowerCase();
+        if (name.endsWith('.pdf')) return 'pdf';
+        if (name.match(/\.(mp3|wav|ogg)$/)) return 'audio';
+        if (name.match(/\.(mp4|webm|ogv)$/)) return 'video';
+        if (name.match(/\.(jpg|png|webp|jpeg|gif|svg)$/)) return 'image';
+        if (name.match(/\.(zip|rar|7z|tar|gz)$/)) return 'archive';
+        if (name.match(/\.(txt|md|html|css|js|json)$/)) return 'text';
+        if (name.match(/\.(doc|docx)$/)) return 'word';
+        if (name.match(/\.(ppt|pptx)$/)) return 'presentation';
+        if (name.match(/\.(xls|xlsx)$/)) return 'spreadsheet';
+        return 'unknown';
+    }
 
     _loadSettings() {
         const saved = localStorage.getItem('techbros_settings');
@@ -398,8 +596,6 @@ class Store {
         this.state.user.peerId = id;
         this.state.user.pin = pin;
     }
-
-    /* === SEARCH LOGIC === */
 
     search(query) {
         return new Promise((resolve) => {
@@ -445,8 +641,6 @@ class Store {
             };
         });
     }
-
-    /* === UTILITIES === */
 
     _levenshtein(a, b) {
         if (a.length === 0) return b.length;

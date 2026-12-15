@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TechBros Library</title>
     
-    <meta name="description" content="Offline-first educational resource library with P2P file sharing.">
+    <meta name="description" content="Offline-first educational resource library with Airshare file sharing.">
     <meta name="theme-color" content="#0a0a0c">
 
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/png" href="/favicon.png">
 
     <script src="/theme_init.js"></script>
+    <script src="/splash_retry.js" defer></script>
 
     <link rel="stylesheet" href="/fonts/inter.css">
     <link rel="stylesheet" href="/src/style.css">
@@ -23,7 +24,6 @@
     <script src="/vendor/peerjs.min.js"></script>
 </head>
 <body>
-    <!-- Skip to main content link for screen readers -->
     <a href="#main-content" class="skip-link visually-hidden" tabindex="1">Skip to main content</a>
 
     <div id="splash-screen" role="status" aria-live="polite">
@@ -42,7 +42,7 @@
             <div class="splash-error hidden" id="splash-error">
                 <i class="ph ph-warning-circle"></i>
                 <p>Failed to load application</p>
-                <button class="btn small primary" onclick="location.reload()">Retry</button>
+                <button class="btn small primary" data-action="reload">Retry</button>
             </div>
 
             <button class="splash-skip" id="splash-skip" aria-label="Skip splash screen">
@@ -57,21 +57,21 @@
         
         <aside id="main-sidebar" class="sidebar">
             <div class="brand-wrapper">
-                <div id="brand-toggle" class="brand" role="button" tabindex="0" aria-label="Toggle Sidebar">
+                <button id="brand-toggle" class="brand" type="button" aria-label="Toggle Sidebar">
                     <img src="/favicon.png" alt="Logo" class="logo">
                     <h1>TechBros</h1>
-                </div>
+                </button>
                 <button id="sidebar-close" class="btn-icon sidebar-close-btn" aria-label="Close Sidebar">
                     <i class="ph ph-x"></i>
                 </button>
             </div>
 
-            <nav class="nav-menu">
-                <a href="#library" class="nav-link active">
+            <nav class="nav-menu" aria-label="Primary navigation">
+                <a href="#library" class="nav-link active" aria-current="page">
                     <i class="ph ph-books"></i> <span>Library</span>
                 </a>
                 <a href="#p2p" class="nav-link">
-                    <i class="ph ph-share-network"></i> <span>P2P Share</span>
+                    <i class="ph ph-share-network"></i> <span>Airshare</span>
                 </a>
                 <a href="#export" class="nav-link">
                     <i class="ph ph-download"></i> <span>Export Data</span>
@@ -111,7 +111,7 @@
                 </div>
                 
                 <div class="actions">
-                    <button id="btn-clear-cache" class="btn-icon tooltip" data-tooltip="Clear Cache">
+                    <button id="btn-clear-cache" class="btn-icon tooltip" data-tooltip="Clear Cache" aria-label="Clear downloaded files">
                         <i class="ph ph-trash"></i>
                     </button>
                     <button id="theme-toggle" class="btn-icon" aria-label="Toggle Theme">
@@ -127,8 +127,8 @@
                         <p class="subtitle">Your offline collection</p>
                     </div>
                     <div class="view-toggles">
-                        <button id="view-grid" class="btn-icon active" title="Grid View"><i class="ph ph-squares-four"></i></button>
-                        <button id="view-list" class="btn-icon" title="List View"><i class="ph ph-list-dashes"></i></button>
+                        <button id="view-grid" class="btn-icon" title="Grid View" aria-label="Grid view" aria-pressed="false"><i class="ph ph-squares-four"></i></button>
+                        <button id="view-list" class="btn-icon active" title="List View" aria-label="List view" aria-pressed="true"><i class="ph ph-list-dashes"></i></button>
                     </div>
                 </div>
 
@@ -147,23 +147,27 @@
             </section>
 
             <section id="p2p-view" class="view-section">
-                <!-- Phase 1: Handshake (Connection) -->
                 <div id="p2p-handshake-view" class="p2p-container">
                     <div class="header-text center">
-                        <h2>AirShare</h2>
-                        <p class="subtitle">Fast, serverless file sharing & chat</p>
+                        <h2>Airshare</h2>
+                        <p class="subtitle">Private, direct file sharing and chat</p>
+                        <div id="airshare-session-name" class="airshare-session-name hidden" aria-live="polite">
+                            <i class="ph ph-device-mobile" aria-hidden="true"></i>
+                            <span>Your temporary device name</span>
+                            <strong id="airshare-local-name"></strong>
+                        </div>
                     </div>
 
                     <div class="p2p-role-selection">
                         <button id="btn-role-host" class="role-card">
-                            <div class="icon-wrapper"><i class="ph ph-broadcast"></i></div>
-                            <h3>Receive</h3>
-                            <p>Host a session</p>
+                            <div class="icon-wrapper"><i class="ph ph-qr-code"></i></div>
+                            <h3>Show QR</h3>
+                            <p>Display a connection QR for the other device to scan.</p>
                         </button>
                         <button id="btn-role-join" class="role-card">
-                            <div class="icon-wrapper"><i class="ph ph-paper-plane-right"></i></div>
-                            <h3>Send</h3>
-                            <p>Join a session</p>
+                            <div class="icon-wrapper"><i class="ph ph-scan"></i></div>
+                            <h3>Scan QR</h3>
+                            <p>Scan the other device's QR. Both devices can share files after connecting.</p>
                         </button>
                     </div>
 
@@ -172,30 +176,41 @@
                         
                         <div class="connection-guide">
                             <div class="guide-step">
-                                <i class="ph ph-wifi-high"></i>
-                                <p><strong>Step 1:</strong> Ensure the sender is on your Wi-Fi or Hotspot.</p>
+                                <i class="ph ph-globe-hemisphere-west"></i>
+                                <p>Pair over the internet. Once connected, either device can send files or chat.</p>
                             </div>
                         </div>
 
                         <div class="p2p-identity-card">
-                            <div class="radar-container">
-                                <div class="radar-scan"></div>
-                                <div class="radar-scan delay-1"></div>
-                                <div class="pin-wrapper">
-                                    <span class="label">MY SIGNAL</span>
-                                    <span id="my-pin-display" class="code">....</span>
-                                    <button id="btn-copy-pin" class="btn-copy-pin" title="Copy PIN">
-                                        <i class="ph ph-copy"></i>
-                                    </button>
-                                </div>
+                            <div id="host-online-qr-display" class="qr-display p2p-connect-qr" role="status" aria-label="Airshare connection QR code">
+                                <span class="qr-code-placeholder"><i class="ph ph-spinner-gap" aria-hidden="true"></i> Creating your connection QR...</span>
                             </div>
-                            <p class="instruction">Share this PIN with the sender</p>
+                            <p id="host-connection-instruction" class="instruction">Show this QR to the other device to connect</p>
+
+                            <details id="host-code-details" class="airshare-code-details">
+                                <summary>Use a code instead</summary>
+                                <div class="radar-container">
+                                    <div class="radar-scan"></div>
+                                    <div class="radar-scan delay-1"></div>
+                                    <div id="host-pin-wrapper" class="pin-wrapper">
+                                        <span class="label">MY AIRSHARE CODE</span>
+                                        <span id="my-pin-display" class="code">....</span>
+                                        <button id="btn-copy-pin" class="btn-copy-pin" title="Copy Airshare code" aria-label="Copy Airshare code" disabled>
+                                            <i class="ph ph-copy" aria-hidden="true"></i><span>Copy code</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </details>
                             
                             <div class="manual-mode-toggle">
                                 <input type="checkbox" id="manual-mode-switch-host">
-                                <label for="manual-mode-switch-host">Show Offline QR Code</label>
+                                <label for="manual-mode-switch-host">Use offline QR (no internet)</label>
                             </div>
+                            <p class="airshare-offline-note">Offline pairing needs both devices on the same Wi-Fi or hotspot and a two-way QR exchange.</p>
                             <div id="host-qr-display" class="qr-display hidden"></div>
+                            <button id="btn-scan-host-qr" class="btn secondary full-width hidden">
+                                <i class="ph ph-qr-code"></i> Scan response QR
+                            </button>
                         </div>
                     </div>
 
@@ -204,38 +219,58 @@
 
                         <div class="connection-guide">
                             <div class="guide-step">
-                                <i class="ph ph-link"></i>
-                                <p><strong>Step 1:</strong> Connect to the Receiver's Wi-Fi or Hotspot.</p>
+                                <i class="ph ph-scan"></i>
+                                <p>Scan the QR shown on the other device. You can both send files after connecting.</p>
                             </div>
                         </div>
 
                         <div class="p2p-card">
-                            <h3>Enter Host PIN</h3>
-                            <div class="connection-form">
-                                <input type="text" pattern="[0-9]*" inputmode="numeric" id="remote-pin" placeholder="ENTER PIN" maxlength="4" autofocus>
-                                <button id="btn-connect" class="btn primary">Connect</button>
-                            </div>
-                            
-                            <div class="divider"><span>OR</span></div>
-                            
-                            <button id="btn-scan-qr" class="btn secondary full-width">
-                                <i class="ph ph-qr-code"></i> Scan Offline QR
+                            <h3>Connect to another device</h3>
+                            <button id="btn-scan-qr" class="btn primary full-width">
+                                <i class="ph ph-scan"></i> Scan connection QR
                             </button>
-                            <div id="qr-reader" class="hidden"></div>
+                            <p class="airshare-option-note">One scan. Internet is used to establish the connection.</p>
+
+                            <details id="join-code-details" class="airshare-code-details">
+                                <summary>Enter a code instead</summary>
+                                <p class="airshare-option-note">Useful when the other device is far away or cannot display a QR.</p>
+                                <h4 id="join-pin-heading" class="visually-hidden">Enter Airshare code</h4>
+                                <div class="connection-form">
+                                    <input type="text" pattern="[A-HJ-NP-Z2-9]*" inputmode="text" id="remote-pin" placeholder="16-CHARACTER CODE" maxlength="16" autocapitalize="characters" spellcheck="false" autocomplete="one-time-code" aria-labelledby="join-pin-heading">
+                                    <button id="btn-connect" class="btn secondary">Connect with code</button>
+                                </div>
+                            </details>
+
+                            <div class="airshare-offline-option">
+                                <p>Without internet? Both devices need the same Wi-Fi or hotspot; offline pairing uses two QR scans.</p>
+                                <button id="btn-scan-offline-qr" class="btn secondary full-width">
+                                    <i class="ph ph-wifi-slash"></i> Connect with offline QR
+                                </button>
+                            </div>
+                            <p id="join-qr-instruction" class="instruction hidden" aria-live="polite"></p>
+                            <div id="join-qr-display" class="qr-display hidden"></div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Phase 2: Dashboard (Exchange) -->
                 <div id="p2p-dashboard-view" class="p2p-dashboard hidden">
                     <div class="dashboard-header">
-                        <div class="connection-status">
-                            <span class="status-dot"></span>
-                            <span id="dashboard-status-text">Connected to Peer</span>
+                        <div class="dashboard-identity">
+                            <div id="dashboard-peer-avatar" class="peer-avatar" aria-hidden="true">?</div>
+                            <div class="dashboard-peer-copy">
+                                <strong id="dashboard-peer-name">Connected peer</strong>
+                                <div class="connection-status">
+                                    <span class="status-dot"></span>
+                                    <span id="dashboard-status-text">Connected</span>
+                                </div>
+                            </div>
                         </div>
-                        <button id="btn-disconnect" class="btn-icon danger small" title="Disconnect">
-                            <i class="ph ph-power"></i>
-                        </button>
+                        <div class="dashboard-header-actions">
+                            <span id="dashboard-local-name" class="dashboard-local-name"></span>
+                            <button id="btn-disconnect" class="btn-icon danger small" title="Disconnect" aria-label="Disconnect from peer">
+                                <i class="ph ph-power"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <div id="transfer-feed" class="transfer-feed">
@@ -244,17 +279,38 @@
 
                     <div class="dashboard-footer chat-footer">
                         <div class="chat-input-wrapper">
-                            <button id="btn-attach" class="btn-icon attachment-btn" title="Send File">
+                            <button id="btn-attach" class="btn-icon attachment-btn" title="Send File" aria-label="Attach a file">
                                 <i class="ph ph-plus"></i>
                             </button>
                             <div class="chat-input-container">
                                 <input type="text" id="chat-msg-input" placeholder="Type a message..." autocomplete="off">
                             </div>
-                            <button id="btn-send-chat" class="btn-icon send-btn" title="Send Message">
-                                <i class="ph ph-paper-plane-right-fill"></i>
+                            <button id="btn-send-chat" class="btn-icon send-btn" title="Send Message" aria-label="Send message">
+                                <i class="ph-fill ph-paper-plane-right" aria-hidden="true"></i>
                             </button>
                         </div>
                         <input type="file" id="file-upload" hidden>
+                    </div>
+                </div>
+
+                <div id="qr-scanner-overlay" class="qr-scanner-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="qr-scanner-title" aria-describedby="qr-scanner-instructions">
+                    <div class="qr-scanner-dialog">
+                        <div class="qr-scanner-heading">
+                            <div class="qr-scanner-icon"><i class="ph ph-qr-code" aria-hidden="true"></i></div>
+                            <div class="qr-scanner-title-group">
+                                <span id="qr-scanner-eyebrow" class="qr-scanner-eyebrow">Quick connect</span>
+                                <h2 id="qr-scanner-title">Scan to connect</h2>
+                            </div>
+                            <button id="btn-close-qr-scanner" class="btn-icon" type="button" aria-label="Close QR scanner">
+                                <i class="ph ph-x" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <p id="qr-scanner-instructions" class="qr-scanner-instructions"></p>
+                        <div class="qr-camera-notice">
+                            <i class="ph ph-camera" aria-hidden="true"></i>
+                            <p>Use the camera permission button below and allow it in your browser prompt. Or choose <strong>Scan an Image File</strong> if you cannot use a camera. Camera video stays on this device.</p>
+                        </div>
+                        <div id="qr-reader" class="qr-reader" aria-label="QR code scanner"></div>
                     </div>
                 </div>
             </section>
@@ -288,7 +344,7 @@
                             </div>
                             <div class="setting-content">
                                 <h3>Library Catalog</h3>
-                                <p>Generate a complete manifest of all files currently stored in your offline library. This list can be shared with others to compare collections.</p>
+                                <p>Generate a manifest of the files listed in your library catalog. Share it with others to compare collections.</p>
                             </div>
                         </div>
                         <button id="btn-export-catalog" class="btn secondary small">
@@ -330,7 +386,7 @@
                             <i class="ph-bold ph-target"></i>
                             <h3>Mission</h3>
                         </div>
-                        <p>Education shouldn't depend on your internet connection. TechBros provides an offline-first platform where educational resources—PDFs, videos, and audio—live permanently on your device, accessible anytime, anywhere.</p>
+                        <p>Education shouldn't depend on your internet connection. TechBros helps you find educational resources, save selected files for offline use, and share materials directly with other devices.</p>
                     </div>
 
                     <div class="about-block">
@@ -345,7 +401,7 @@
                                     <i class="ph-bold ph-books"></i>
                                 </div>
                                 <h4>Smart Library</h4>
-                                <p>Organize and search your entire collection with fuzzy search. Supports PDF, MP4, and MP3 files.</p>
+                                <p>Organize and search your collection with fuzzy search. Browse documents, spreadsheets, presentations, images, audio, and video.</p>
                             </div>
 
                             <div class="feature-card">
@@ -353,14 +409,14 @@
                                     <i class="ph-bold ph-wifi-slash"></i>
                                 </div>
                                 <h4>Works Offline</h4>
-                                <p>Once downloaded, everything works without internet. Perfect for remote areas or limited data plans.</p>
+                                <p>Files pinned for offline use remain available without internet. Useful for remote areas or limited data plans.</p>
                             </div>
 
                             <div class="feature-card">
                                 <div class="feature-icon">
                                     <i class="ph-bold ph-share-network"></i>
                                 </div>
-                                <h4>P2P Transfer</h4>
+                                <h4>Airshare Transfer</h4>
                                 <p>Share files directly between devices without internet. Transfer large files in seconds.</p>
                             </div>
 
@@ -377,7 +433,7 @@
                                     <i class="ph-bold ph-shield-check"></i>
                                 </div>
                                 <h4>Privacy First</h4>
-                                <p>All data stored locally on your device. No tracking, no analytics, no cloud sync required.</p>
+                                <p>Your preferences and offline copies stay on your device. Cloud library files are served from project storage; no analytics or account-based sync is used.</p>
                             </div>
 
                             <div class="feature-card">
@@ -468,8 +524,9 @@
                             <ul>
                                 <li><strong>Search:</strong> Use the search bar at the top to find resources instantly. Search works even with typos.</li>
                                 <li><strong>View Modes:</strong> Switch between Grid <i class="ph ph-squares-four"></i> and List <i class="ph ph-list-dashes"></i> views using the toggles.</li>
-                                <li><strong>Filter by Type:</strong> Click the filter chips (All, PDF, Video, Audio) to show specific file types.</li>
-                                <li><strong>Open Resource:</strong> Click any resource card to open it in the built-in viewer.</li>
+                                <li><strong>Categories:</strong> Browse PDFs, Word documents, presentations, and spreadsheets separately, or choose Browse all files to see the full library.</li>
+                                <li><strong>Sort and Filter:</strong> Use the sort menu and category pages to organize the library.</li>
+                                <li><strong>Open Resource:</strong> Click a file row or its name to open it. Use the actions menu for pinning, downloading, and sharing.</li>
                             </ul>
                         </div>
                     </div>
@@ -480,12 +537,13 @@
                         </div>
                         <div class="help-content">
                             <h3>Viewing Resources</h3>
-                            <p>TechBros has built-in viewers for all supported file types:</p>
+                            <p>TechBros includes viewers for PDFs, images, audio, and video. Other file types can be downloaded:</p>
                             <ul>
-                                <li><strong>PDFs:</strong> Navigate with arrow keys or page buttons. Zoom in/out with controls.</li>
+                            <li><strong>PDFs:</strong> Scroll continuously, jump to a page, search, zoom, and rotate a page if its orientation looks wrong.</li>
+                            <li><strong>Images:</strong> Swipe or use the navigation controls to browse photos; zoom and rotate as needed.</li>
                                 <li><strong>Videos:</strong> Full video player with play/pause, seeking, and playback speed controls.</li>
-                                <li><strong>Audio:</strong> Audio player with waveform visualization and playback controls.</li>
-                                <li><strong>Close Viewer:</strong> Press ESC or click the X button to return to library.</li>
+                                <li><strong>Audio:</strong> Audio player with cover art, playback position, and speed controls.</li>
+                                <li><strong>Close Viewer:</strong> Press ESC or use the Back button to return to the library.</li>
                             </ul>
                         </div>
                     </div>
@@ -495,34 +553,31 @@
                             <i class="ph-bold ph-share-network"></i>
                         </div>
                         <div class="help-content">
-                            <h3>P2P File Sharing</h3>
-                            <p>Share files directly between devices without internet:</p>
+                            <h3>Airshare File Sharing</h3>
+                            <p>Pair by scanning one connection QR (internet needed for signaling), then both devices can send files and chat. If internet is unavailable, offline QR pairing uses two QR scans on the same Wi-Fi or hotspot. Temporary device names help distinguish peers.</p>
                             
                             <div class="help-subsection">
-                                <h4>To Receive a File:</h4>
+                                <h4>To Connect:</h4>
                                 <ol>
-                                    <li>Go to the <strong>P2P Share</strong> page</li>
-                                    <li>Share your <strong>Signal PIN</strong> (4 digits) with the sender</li>
-                                    <li>Wait for the sender to connect</li>
-                                    <li>Accept the incoming file transfer</li>
-                                    <li>Click <strong>Save to Device</strong> when transfer completes</li>
+                                    <li>On one device, choose <strong>Show QR</strong> and keep the QR visible</li>
+                                    <li>On the other device, choose <strong>Scan QR</strong> and scan it</li>
+                                    <li>Both devices can now send files or chat</li>
+                                    <li>Use <strong>Enter a code instead</strong> to connect remotely or when scanning is unavailable</li>
                                 </ol>
                             </div>
 
                             <div class="help-subsection">
-                                <h4>To Send a File:</h4>
+                                <h4>To Connect Offline:</h4>
                                 <ol>
-                                    <li>Go to the <strong>P2P Share</strong> page and click <strong>Send</strong></li>
-                                    <li>Enter the receiver's <strong>Signal PIN</strong></li>
-                                    <li>Click <strong>Connect</strong></li>
-                                    <li>Once connected, drag and drop your file or click to select</li>
-                                    <li>Wait for the transfer to complete</li>
+                                    <li>Choose <strong>Use offline QR</strong> on the device showing the offer</li>
+                                    <li>Scan the offer on the other device; show its response QR</li>
+                                    <li>Scan that response on the first device to finish pairing</li>
                                 </ol>
                             </div>
 
                             <div class="help-tip">
                                 <i class="ph ph-info"></i>
-                                <p><strong>Note:</strong> P2P requires a brief internet connection for the initial handshake between devices. After that, the actual file transfer happens directly without using internet.</p>
+                                <p><strong>Offline QR:</strong> One device shows an offer QR. The other scans it, shows a response QR, and the first device scans that response. Allow camera access in the browser prompt, or select a QR image file. Both devices must be on the same Wi-Fi or hotspot. Online QR and code pairing use internet for signaling and may use the configured TURN relay.</p>
                             </div>
                         </div>
                     </div>
@@ -536,7 +591,7 @@
                             <p>There are two ways to add resources to your library:</p>
                             <ul>
                                 <li><strong>Cloud Upload:</strong> Requires admin PIN. Contact the administrator to upload files to the cloud library that sync to all devices.</li>
-                                <li><strong>P2P Transfer:</strong> Receive files directly from other users via the P2P Share feature. These are stored locally on your device only.</li>
+                                <li><strong>Airshare Transfer:</strong> Receive files directly from another device using Airshare. These are stored locally on your device only.</li>
                             </ul>
                         </div>
                     </div>
@@ -549,10 +604,10 @@
                             <h3>Offline Mode</h3>
                             <p>TechBros is designed to work completely offline:</p>
                             <ul>
-                                <li>All resources you've accessed are cached automatically</li>
-                                <li>The app interface works without internet</li>
-                                <li>Resources from P2P transfers are stored locally</li>
-                                <li>Only the initial cloud resource list requires internet</li>
+                                <li>Pin resources while online to make them available offline</li>
+                                <li>The app interface and previously loaded catalog can work offline</li>
+                                <li>Files received through Airshare are stored locally</li>
+                                <li>Refreshing the cloud catalog and starting an online Airshare connection require internet</li>
                             </ul>
                         </div>
                     </div>
@@ -565,7 +620,7 @@
                             <h3>Settings & Customization</h3>
                             <ul>
                                 <li><strong>Theme:</strong> Click the moon/sun icon <i class="ph ph-moon"></i> in the top bar to switch between dark and light modes.</li>
-                                <li><strong>Clear Cache:</strong> Use the trash icon <i class="ph ph-trash"></i> in the top bar to clear cached data.</li>
+                                <li><strong>Clear Downloads:</strong> Use the trash icon <i class="ph ph-trash"></i> in the top bar to remove offline copies. Your settings stay saved.</li>
                                 <li><strong>Export Data:</strong> Go to the Export Data page to download your settings or library catalog.</li>
                                 <li><strong>View Layout:</strong> Your preferred view mode (grid/list) is saved automatically.</li>
                             </ul>
@@ -581,18 +636,18 @@
                             <div class="shortcuts-grid">
                                 <div class="shortcut">
                                     <kbd>ESC</kbd>
-                                    <span>Close viewer or modal</span>
+                                    <span>Close viewer or dialog</span>
                                 </div>
                                 <div class="shortcut">
                                     <kbd>←</kbd> <kbd>→</kbd>
-                                    <span>Navigate PDF pages</span>
+                                    <span>Navigate photos, or PDF pages when the PDF viewer is focused</span>
                                 </div>
                                 <div class="shortcut">
                                     <kbd>Space</kbd>
-                                    <span>Play/Pause media</span>
+                                    <span>Scroll PDF pages, or play/pause focused media controls</span>
                                 </div>
                                 <div class="shortcut">
-                                    <kbd>Ctrl</kbd> + <kbd>F</kbd>
+                                    <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>F</kbd>
                                     <span>Focus search</span>
                                 </div>
                             </div>
@@ -607,9 +662,9 @@
                             <h3>Troubleshooting</h3>
                             <ul>
                                 <li><strong>Resources not loading:</strong> Check your internet connection and refresh the page.</li>
-                                <li><strong>P2P connection failing:</strong> Both devices need internet for the initial connection. Try sharing PINs again.</li>
+                                <li><strong>Airshare connection failing:</strong> Online connections need internet for signaling. Confirm the 16-character codes, and if connection attempts keep failing, the configured TURN relay may need attention.</li>
                                 <li><strong>Video not playing:</strong> Ensure the video format is supported (MP4). Try clearing cache.</li>
-                                <li><strong>App slow or crashing:</strong> Clear cache to free up space. Go to Export Data → Clear All Data.</li>
+                                <li><strong>Need storage space?</strong> Use Clear Downloads in the top bar to remove offline copies without clearing your settings.</li>
                                 <li><strong>Still having issues?</strong> Report bugs on <a href="https://github.com/ny-collins/techbros/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</li>
                             </ul>
                         </div>
@@ -621,7 +676,8 @@
     </div>
 
     <div id="confirmation-overlay" class="confirmation-overlay hidden">
-        <div class="confirmation-dialog">
+        <div class="confirmation-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message" tabindex="-1">
+            <h3 id="confirmation-title">Confirm action</h3>
             <p id="confirmation-message">Are you sure?</p>
             <div class="confirmation-actions">
                 <button id="btn-confirm-cancel" class="btn secondary">Cancel</button>
@@ -631,12 +687,12 @@
     </div>
 
     <div id="pin-modal" class="confirmation-overlay hidden">
-        <div class="confirmation-dialog">
-            <h3>Admin Access</h3>
-            <p>Enter PIN to upload files</p>
+        <div class="confirmation-dialog" role="dialog" aria-modal="true" aria-labelledby="pin-dialog-title" tabindex="-1">
+            <h3 id="pin-dialog-title">Admin Access</h3>
+            <p>Enter the upload secret to upload files</p>
             <form id="pin-form">
                 <div class="pin-input-wrapper">
-                    <input type="password" id="upload-pin-input" placeholder="****" maxlength="4" class="pin-field" autocomplete="off">
+                    <input type="password" id="upload-pin-input" placeholder="Upload secret" aria-label="Upload secret" maxlength="128" class="pin-field" autocomplete="off">
                 </div>
                 <div class="confirmation-actions">
                     <button type="button" id="btn-pin-cancel" class="btn secondary">Cancel</button>

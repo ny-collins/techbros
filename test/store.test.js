@@ -74,6 +74,32 @@ describe('Store', () => {
     });
   });
 
+  describe('recent resources', () => {
+    test('tracks an opened resource without duplicates', () => {
+      store.state.recent = [];
+      const resource = { id: 'calc.pdf', title: 'Calculus', type: 'pdf', url: '/cdn/calc.pdf' };
+
+      store.markRecent(resource);
+      store.markRecent(resource);
+
+      expect(store.getRecentResources()).toHaveLength(1);
+      expect(store.getRecentResources()[0].id).toBe('calc.pdf');
+      expect(localStorage.setItem).toHaveBeenCalledWith(
+        'techbros_recent',
+        expect.any(String)
+      );
+    });
+
+    test('clears recent resources and persists the empty list', () => {
+      store.state.recent = [{ id: 'calc.pdf', title: 'Calculus', type: 'pdf' }];
+
+      store.clearRecent();
+
+      expect(store.getRecentResources()).toEqual([]);
+      expect(localStorage.setItem).toHaveBeenCalledWith('techbros_recent', '[]');
+    });
+  });
+
   describe('_levenshtein', () => {
     test('calculates edit distance correctly', () => {
       expect(store._levenshtein('kitten', 'sitting')).toBe(3);

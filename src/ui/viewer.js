@@ -1,5 +1,6 @@
 import { common } from './common.js';
-import { PDFViewer } from '../pdf_viewer.js';
+import { store } from '../store.js';
+import { security } from '../utils/security.js';
 
 export const viewer = {
     elements: {
@@ -9,8 +10,9 @@ export const viewer = {
     },
 
     currentResource: null,
-
-    /* === INITIALIZATION === */
+    currentRouter: null,
+    imageGallery: [],
+    currentImageIndex: -1,
 
     init(router) {
         if (this.elements.backButton) {
@@ -20,22 +22,46 @@ export const viewer = {
                 router.navigateTo('library');
             });
         }
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && this.currentResource) {
+                this.clear();
+                if (window.snowSystem) window.snowSystem.resume();
+                router.navigateTo('library');
+            }
+
+            if (
+                this.currentResource?.type === 'image' &&
+                (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+                !event.target?.closest?.('input, textarea, select, [contenteditable="true"]')
+            ) {
+                event.preventDefault();
+                this._navigateImage(event.key === 'ArrowLeft' ? -1 : 1);
+            }
+        });
     },
 
     clear() {
         if (this.elements.container) {
             this.elements.container.innerHTML = '';
         }
-        
+        if (this.elements.infoPanel) {
+            this.elements.infoPanel.remove();
+            this.elements.infoPanel = null;
+        }
+
         this._cleanupCurrentViewer();
+        this.currentResource = null;
+        this.imageGallery = [];
+        this.currentImageIndex = -1;
     },
-    
+
     _cleanupCurrentViewer() {
         if (this.currentPDFViewer) {
             this.currentPDFViewer.cleanup && this.currentPDFViewer.cleanup();
             this.currentPDFViewer = null;
         }
-        
+
         const mediaElements = this.elements.container?.querySelectorAll('audio, video');
         if (mediaElements) {
             mediaElements.forEach(el => {
@@ -46,10 +72,23 @@ export const viewer = {
         }
     },
 
-    open(resource, router) {
+    open(resource, router, imageGallery) {
+        const gallery = resource.type === 'image'
+            ? [...(imageGallery || store.getResources()).filter(item => item.type === 'image')]
+            : [];
+        let imageIndex = gallery.findIndex(item => item.id === resource.id);
+        if (resource.type === 'image' && imageIndex === -1) {
+            gallery.push(resource);
+            imageIndex = gallery.length - 1;
+        }
+
         common.closeSidebar();
         this.clear();
         this.currentResource = resource;
+        this.currentRouter = router;
+        this.imageGallery = gallery;
+        this.currentImageIndex = imageIndex;
+        store.markRecent(resource);
 
         if (window.snowSystem) window.snowSystem.resume();
 
@@ -71,7 +110,6 @@ export const viewer = {
             this._renderVideo(resource, container);
         } else if (resource.type === 'pdf') {
             if (window.snowSystem) window.snowSystem.pause();
-            this._renderPDF(resource, container);
         } else if (resource.type === 'image') {
             this._renderImage(resource, container);
         } else if (resource.type === 'text') {
@@ -80,10 +118,24 @@ export const viewer = {
             this._renderGeneric(resource, container);
         }
 
-        router.navigateTo('resource');
+        const navigation = router.navigateTo('resource');
+        if (resource.type === 'pdf') {
+            navigation.then(() => {
+                if (this.currentResource === resource && router.currentView === 'resource') {
+                    this._renderPDF(resource, container);
+                }
+            }).catch(error => {
+                console.error('[Viewer] Failed to open PDF:', error);
+                common.showToast('Could not open PDF viewer', 'error');
+            });
+        }
     },
 
-    /* === RENDERERS === */
+    _navigateImage(direction) {
+        const nextIndex = this.currentImageIndex + direction;
+        if (nextIndex < 0 || nextIndex >= this.imageGallery.length) return;
+        this.open(this.imageGallery[nextIndex], this.currentRouter, this.imageGallery);
+    },
 
     _createFileInfoPanel(resource) {
         if (this.elements.infoPanel) {
@@ -91,51 +143,83 @@ export const viewer = {
         }
 
         const panel = document.createElement('div');
-        panel.className = 'file-info-panel';
-        
+        panel.className = 'file-info-toolbar';
+
         const size = resource.size ? common.formatBytes(resource.size) : 'Unknown';
         const type = resource.type.toUpperCase();
-        const added = resource.added ? new Date(resource.added).toLocaleDateString() : 'Unknown';
-        
+        const addedDate = new Date(resource.added || resource.date || NaN);
+        const added = isNaN(addedDate.getTime()) ? 'Unknown' : addedDate.toLocaleDateString();
+
         panel.innerHTML = `
-            <button class="info-toggle" aria-label="Toggle file info">
-                <i class="ph ph-info"></i>
-            </button>
-            <div class="info-content">
-                <h4>${common.sanitizeText(resource.title)}</h4>
-                <div class="info-meta">
-                    <span><i class="ph ph-file"></i> ${type}</span>
-                    <span><i class="ph ph-package"></i> ${size}</span>
-                    <span><i class="ph ph-calendar"></i> ${added}</span>
-                </div>
-                <div class="info-actions">
-                    <a href="${resource.url}" download="${resource.title}" class="btn-action" title="Download">
-                        <i class="ph ph-download-simple"></i>
-                    </a>
-                    <button class="btn-action" id="btn-share-resource" title="Share">
-                        <i class="ph ph-share-network"></i>
-                    </button>
-                </div>
+            <div class="file-info-title">
+                <strong>${common.sanitizeText(resource.title)}</strong>
+                <span>${type} · ${size} · ${added}</span>
+            </div>
+            <div class="info-actions">
+                <button class="btn-action" id="btn-pin-resource" title="Pin for offline use" aria-label="Pin file for offline use">
+                    <i class="ph ph-push-pin"></i><span>Pin</span>
+                </button>
+                <button class="btn-action" id="btn-download-resource" title="Download" aria-label="Download file">
+                    <i class="ph ph-download-simple"></i><span>Download</span>
+                </button>
+                <button class="btn-action" id="btn-share-resource" title="Share" aria-label="Share file">
+                    <i class="ph ph-share-network"></i><span>Share</span>
+                </button>
             </div>
         `;
-        
-        document.body.appendChild(panel);
-        this.elements.infoPanel = panel;
-        
-        const toggleBtn = panel.querySelector('.info-toggle');
-        toggleBtn.addEventListener('click', () => {
-            panel.classList.toggle('expanded');
+
+        const downloadLink = panel.querySelector('#btn-download-resource');
+        downloadLink.addEventListener('click', async () => {
+            downloadLink.disabled = true;
+            try {
+                await store.downloadResource(resource, (percent) => {
+                    downloadLink.querySelector('span').textContent = `${percent}%`;
+                });
+                common.showToast('Download started', 'success');
+            } catch (error) {
+                common.showToast(error.message || 'Download failed', 'error');
+            } finally {
+                downloadLink.disabled = false;
+                downloadLink.querySelector('span').textContent = 'Download';
+            }
         });
-        
+
+        const pinButton = panel.querySelector('#btn-pin-resource');
+        const pinned = store.isPinned(resource.id);
+        pinButton.classList.toggle('active', pinned);
+        pinButton.querySelector('span').textContent = pinned ? 'Pinned' : 'Pin';
+        pinButton.setAttribute('aria-label', pinned ? 'Remove offline copy' : 'Pin file for offline use');
+        pinButton.addEventListener('click', async () => {
+            pinButton.disabled = true;
+            try {
+                const newState = await store.togglePin(resource.id, (percent) => {
+                    pinButton.querySelector('span').textContent = `${percent}%`;
+                });
+                pinButton.classList.toggle('active', newState);
+                pinButton.querySelector('span').textContent = newState ? 'Pinned' : 'Pin';
+                pinButton.setAttribute('aria-label', newState ? 'Remove offline copy' : 'Pin file for offline use');
+                common.showToast(newState ? 'File pinned for offline use' : 'Offline copy removed', 'success');
+            } catch (error) {
+                common.showToast(error.message || 'Could not update offline copy', 'error');
+            } finally {
+                pinButton.disabled = false;
+            }
+        });
+
+        const header = document.querySelector('.player-header');
+        if (header) header.appendChild(panel);
+        this.elements.infoPanel = panel;
+
         const shareBtn = panel.querySelector('#btn-share-resource');
         shareBtn.addEventListener('click', () => {
+            const absoluteUrl = new URL(resource.url, location.href).href;
             if (navigator.share) {
                 navigator.share({
                     title: resource.title,
-                    url: resource.url
+                    url: absoluteUrl
                 }).catch(() => {});
             } else {
-                navigator.clipboard.writeText(resource.url);
+                navigator.clipboard.writeText(absoluteUrl);
                 common.showToast('Link copied to clipboard', 'success');
             }
         });
@@ -150,7 +234,7 @@ export const viewer = {
             <p>Loading ${resource.type}...</p>
         `;
         container.appendChild(loader);
-        
+
         setTimeout(() => {
             const existingLoader = container.querySelector('.viewer-loading');
             if (existingLoader) existingLoader.remove();
@@ -194,7 +278,9 @@ export const viewer = {
         const icon = document.createElement('i');
         icon.className = 'ph ph-file';
         if (resource.type === 'archive') icon.className = 'ph ph-file-archive';
-        if (resource.type === 'document') icon.className = 'ph ph-file-doc';
+        if (resource.type === 'word') icon.className = 'ph ph-file-doc';
+        if (resource.type === 'presentation') icon.className = 'ph ph-file-ppt';
+        if (resource.type === 'spreadsheet') icon.className = 'ph ph-file-xls';
         icon.style.fontSize = '8rem';
         icon.style.color = 'var(--primary)';
 
@@ -204,7 +290,7 @@ export const viewer = {
 
         const btn = document.createElement('a');
         btn.href = resource.url;
-        btn.download = resource.title;
+        btn.download = resource.id || resource.title;
         btn.className = 'btn primary';
         btn.innerHTML = '<i class="ph ph-download-simple"></i> Download File';
 
@@ -240,7 +326,7 @@ export const viewer = {
         const metaDiv = document.createElement('div');
         metaDiv.className = 'player-meta';
         const title = document.createElement('h2');
-        title.textContent = common.sanitizeText(resource.title);
+        title.textContent = resource.title;
         metaDiv.appendChild(title);
 
         if (resource.artist || resource.album) {
@@ -255,6 +341,16 @@ export const viewer = {
         audio.autoplay = true;
         audio.src = resource.url;
         audio.controlsList = 'nodownload';
+        const positionKey = `techbros_position_${resource.id}`;
+        audio.addEventListener('loadedmetadata', () => {
+            const saved = Number(localStorage.getItem(positionKey));
+            if (saved > 0 && saved < audio.duration - 5) audio.currentTime = saved;
+        });
+        audio.addEventListener('timeupdate', () => {
+            if (!audio.paused && Number.isFinite(audio.currentTime)) {
+                localStorage.setItem(positionKey, String(audio.currentTime));
+            }
+        });
 
         const speedControl = document.createElement('div');
         speedControl.className = 'playback-speed-control';
@@ -269,7 +365,7 @@ export const viewer = {
                 <option value="2">2x</option>
             </select>
         `;
-        
+
         speedControl.querySelector('select').addEventListener('change', (e) => {
             audio.playbackRate = parseFloat(e.target.value);
         });
@@ -295,7 +391,17 @@ export const viewer = {
         video.autoplay = true;
         video.src = resource.url;
         video.onerror = () => common.showToast('Error loading video', 'error');
-        
+        const positionKey = `techbros_position_${resource.id}`;
+        video.addEventListener('loadedmetadata', () => {
+            const saved = Number(localStorage.getItem(positionKey));
+            if (saved > 0 && saved < video.duration - 5) video.currentTime = saved;
+        });
+        video.addEventListener('timeupdate', () => {
+            if (!video.paused && Number.isFinite(video.currentTime)) {
+                localStorage.setItem(positionKey, String(video.currentTime));
+            }
+        });
+
         wrapper.appendChild(video);
 
         const speedControl = document.createElement('div');
@@ -306,7 +412,7 @@ export const viewer = {
             <button class="speed-btn" data-speed="1.5">1.5x</button>
             <button class="speed-btn" data-speed="2">2x</button>
         `;
-        
+
         speedControl.querySelectorAll('.speed-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 video.playbackRate = parseFloat(btn.dataset.speed);
@@ -319,14 +425,45 @@ export const viewer = {
         container.appendChild(wrapper);
     },
 
-    _renderPDF(resource, container) {
+    async _renderPDF(resource, container) {
         this._cleanupCurrentViewer();
-        
+
         const pdfContainer = document.createElement('div');
         pdfContainer.className = 'full-viewer pdf-viewer-root';
         container.appendChild(pdfContainer);
-        this.currentPDFViewer = new PDFViewer(pdfContainer, resource.url);
-        this.currentPDFViewer.init();
+        try {
+            const { PDFViewer } = await import('../pdf_viewer.js');
+            if (this.currentResource !== resource || !pdfContainer.isConnected) return;
+            this.currentPDFViewer = new PDFViewer(
+                pdfContainer,
+                resource.url,
+                resource.title || resource.id || 'document.pdf'
+            );
+            const loading = this.currentPDFViewer.init();
+            container.querySelector('.viewer-loading')?.remove();
+            await loading;
+            if (this.currentResource === resource && this.currentRouter.currentView === 'resource') {
+                pdfContainer.focus({ preventScroll: true });
+            }
+        } catch (error) {
+            console.error('[Viewer] Failed to load PDF viewer:', error);
+            container.querySelector('.viewer-loading')?.remove();
+            const errorState = document.createElement('div');
+            errorState.className = 'error-state';
+            errorState.innerHTML = '<i class="ph ph-warning-circle"></i><p>Could not load the PDF viewer.</p>';
+            const externalUrl = security.sanitizeURL(resource.url);
+            if (externalUrl) {
+                const link = document.createElement('a');
+                link.href = externalUrl;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.className = 'btn secondary';
+                link.textContent = 'Open Externally';
+                errorState.appendChild(link);
+            }
+            pdfContainer.replaceChildren(errorState);
+            common.showToast('Could not load PDF viewer', 'error');
+        }
     },
 
     _renderImage(resource, container) {
@@ -338,6 +475,8 @@ export const viewer = {
 
         const img = document.createElement('img');
         img.src = resource.url;
+        img.alt = resource.title || 'Image';
+        img.draggable = false;
         img.onerror = () => {
             img.style.display = 'none';
             common.showToast('Error loading image', 'error');
@@ -350,6 +489,8 @@ export const viewer = {
         let isPinching = false;
         let posX = 0, posY = 0;
         let lastX = 0, lastY = 0;
+        let touchStart = null;
+        let pointerPanStart = null;
 
         const updateTransform = () => {
             img.style.transform = `translate(${posX}px, ${posY}px) scale(${scale}) rotate(${rotation}deg)`;
@@ -358,6 +499,7 @@ export const viewer = {
 
         img.addEventListener('touchstart', (e) => {
             if (e.touches.length === 2) {
+                touchStart = null;
                 isPinching = true;
                 startDist = Math.hypot(
                     e.touches[0].clientX - e.touches[1].clientX,
@@ -365,6 +507,10 @@ export const viewer = {
                 );
                 lastScale = scale;
             } else if (e.touches.length === 1) {
+                touchStart = {
+                    x: e.touches[0].clientX,
+                    y: e.touches[0].clientY
+                };
                 lastX = e.touches[0].clientX - posX;
                 lastY = e.touches[0].clientY - posY;
             }
@@ -387,33 +533,92 @@ export const viewer = {
             }
         }, { passive: false });
 
-        img.addEventListener('touchend', () => {
+        img.addEventListener('touchend', (e) => {
+            const wasPinching = isPinching;
             isPinching = false;
+            const touch = e.changedTouches[0];
+            if (!wasPinching && touchStart && touch && scale <= 1) {
+                const deltaX = touch.clientX - touchStart.x;
+                const deltaY = touch.clientY - touchStart.y;
+                if (Math.abs(deltaX) >= 50 && Math.abs(deltaX) > Math.abs(deltaY) * 1.25) {
+                    this._navigateImage(deltaX < 0 ? 1 : -1);
+                }
+            }
+            touchStart = null;
         });
+
+        img.addEventListener('touchcancel', () => {
+            isPinching = false;
+            touchStart = null;
+        });
+
+        img.addEventListener('pointerdown', (event) => {
+            if (event.pointerType === 'touch' || event.button !== 0 || scale <= 1) return;
+            pointerPanStart = {
+                id: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                posX,
+                posY
+            };
+            img.setPointerCapture?.(event.pointerId);
+            event.preventDefault();
+        });
+
+        img.addEventListener('pointermove', (event) => {
+            if (!pointerPanStart || event.pointerId !== pointerPanStart.id) return;
+            posX = pointerPanStart.posX + event.clientX - pointerPanStart.x;
+            posY = pointerPanStart.posY + event.clientY - pointerPanStart.y;
+            updateTransform();
+        });
+
+        const endPointerPan = (event) => {
+            if (!pointerPanStart || (event && event.pointerId !== pointerPanStart.id)) return;
+            img.releasePointerCapture?.(pointerPanStart.id);
+            pointerPanStart = null;
+        };
+        img.addEventListener('pointerup', endPointerPan);
+        img.addEventListener('pointercancel', endPointerPan);
 
         const controls = document.createElement('div');
         controls.className = 'image-controls';
         controls.innerHTML = `
-            <button class="btn-icon" id="zoom-out" title="Zoom Out">
+            ${this.imageGallery.length > 1 ? `
+                <button class="btn-icon image-gallery-prev" type="button" aria-label="Previous photo" title="Previous photo" ${this.currentImageIndex === 0 ? 'disabled' : ''}>
+                    <i class="ph ph-caret-left"></i>
+                </button>
+                <span class="image-gallery-count" aria-live="polite">${this.currentImageIndex + 1} / ${this.imageGallery.length}</span>
+                <button class="btn-icon image-gallery-next" type="button" aria-label="Next photo" title="Next photo" ${this.currentImageIndex === this.imageGallery.length - 1 ? 'disabled' : ''}>
+                    <i class="ph ph-caret-right"></i>
+                </button>
+                <div class="control-divider"></div>
+            ` : ''}
+            <button class="btn-icon" id="zoom-out" title="Zoom Out" aria-label="Zoom out">
                 <i class="ph ph-minus"></i>
             </button>
             <span id="zoom-label">100%</span>
-            <button class="btn-icon" id="zoom-in" title="Zoom In">
+            <button class="btn-icon" id="zoom-in" title="Zoom In" aria-label="Zoom in">
                 <i class="ph ph-plus"></i>
             </button>
             <div class="control-divider"></div>
-            <button class="btn-icon" id="rotate-left" title="Rotate Left">
+            <button class="btn-icon" id="rotate-left" title="Rotate Left" aria-label="Rotate left">
                 <i class="ph ph-arrow-counter-clockwise"></i>
             </button>
-            <button class="btn-icon" id="rotate-right" title="Rotate Right">
+            <button class="btn-icon" id="rotate-right" title="Rotate Right" aria-label="Rotate right">
                 <i class="ph ph-arrow-clockwise"></i>
             </button>
-            <button class="btn-icon" id="reset-view" title="Reset View">
+            <button class="btn-icon" id="reset-view" title="Reset View" aria-label="Reset image view">
                 <i class="ph ph-arrows-in"></i>
+            </button>
+            <button class="btn-icon" id="fullscreen-image" title="Fullscreen" aria-label="Toggle fullscreen">
+                <i class="ph ph-arrows-out"></i>
             </button>
         `;
 
         const zoomLabel = controls.querySelector('#zoom-label');
+
+        controls.querySelector('.image-gallery-prev')?.addEventListener('click', () => this._navigateImage(-1));
+        controls.querySelector('.image-gallery-next')?.addEventListener('click', () => this._navigateImage(1));
 
         controls.querySelector('#zoom-in').addEventListener('click', () => {
             scale = Math.min(5, scale + 0.25);
@@ -441,6 +646,14 @@ export const viewer = {
             posX = 0;
             posY = 0;
             updateTransform();
+        });
+
+        controls.querySelector('#fullscreen-image').addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                wrapper.requestFullscreen?.();
+            } else {
+                document.exitFullscreen?.();
+            }
         });
 
         wrapper.appendChild(img);

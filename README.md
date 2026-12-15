@@ -40,11 +40,11 @@ TechBros Library is a Progressive Web Application designed for educational resou
 
 ## Technology Stack
 
-**Frontend:** Vanilla JavaScript (ES2020+), Service Worker API, IndexedDB, WebRTC  
-**Build System:** Vite 7.3.1, Babel 7.29.0, ESLint 9.39.2  
-**Testing:** Jest 30.2.0, JSDOM 30.2.0  
-**Cloud Infrastructure:** Cloudflare Pages, Workers, R2 Object Storage  
-**Dependencies:** PeerJS 1.5.4, PDF.js 5.4.624, Phosphor Icons 2.1.1
+**Frontend:** Vanilla JavaScript (ES2020+), Service Worker API, IndexedDB, WebRTC
+**Build System:** Vite 7.3.1, Babel 7.29.0, ESLint 9.39.2
+**Testing:** Jest 30.2.0, JSDOM 30.2.0
+**Cloud Infrastructure:** Cloudflare Pages, Workers, R2 Object Storage
+**Dependencies:** PeerJS 1.5.5, PDF.js 6.5.438, Phosphor Icons 2.1.1
 
 ## Architecture Overview
 

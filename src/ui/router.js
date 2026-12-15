@@ -10,8 +10,6 @@ export const router = {
     guard: null,
     p2pUI: null,
 
-    /* === INITIALIZATION === */
-
     init(onViewChange) {
         this.onViewChange = onViewChange || (() => {});
 
@@ -46,23 +44,13 @@ export const router = {
     setGuard(fn) {
         this.guard = fn;
     },
-    
+
     setP2PUI(p2pUIInstance) {
         this.p2pUI = p2pUIInstance;
     },
 
-    /* === NAVIGATION === */
-
     async navigateTo(viewId, addToHistory = true) {
         if (viewId === this.currentView) return;
-        
-        if (this.currentView === 'p2p' && viewId !== 'p2p' && this.p2pUI) {
-            try {
-                this.p2pUI.cleanup();
-            } catch (error) {
-                console.warn('[Router] P2P cleanup failed:', error);
-            }
-        }
 
         if (this.guard) {
             const shouldProceed = await this.guard(this.currentView, viewId);
@@ -71,6 +59,14 @@ export const router = {
                     history.pushState({ view: this.currentView }, '', `#${this.currentView}`);
                 }
                 return;
+            }
+        }
+
+        if (this.currentView === 'p2p' && viewId !== 'p2p' && this.p2pUI) {
+            try {
+                this.p2pUI.cleanup();
+            } catch (error) {
+                console.warn('[Router] P2P cleanup failed:', error);
             }
         }
 
@@ -94,7 +90,11 @@ export const router = {
             if (viewId !== 'resource' && this.elements.navLinks) {
                 this.elements.navLinks.forEach(link => {
                     link.classList.remove('active');
-                    if (link.getAttribute('href') === `#${viewId}`) link.classList.add('active');
+                    link.removeAttribute('aria-current');
+                    if (link.getAttribute('href') === `#${viewId}`) {
+                        link.classList.add('active');
+                        link.setAttribute('aria-current', 'page');
+                    }
                 });
             }
         }

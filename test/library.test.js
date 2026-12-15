@@ -1,33 +1,187 @@
 import { store } from '../src/store.js';
+import { library } from '../src/ui/library.js';
 
-// Mock DOM elements required by library
 beforeEach(() => {
     document.body.innerHTML = `
+        <div class="library-header">
+            <div class="view-toggles">
+                <button id="view-grid"></button>
+                <button id="view-list"></button>
+            </div>
+        </div>
         <div id="resource-list"></div>
         <div id="filter-container"></div>
         <input id="search-input" type="search" />
-        <button id="view-grid"></button>
-        <button id="view-list"></button>
         <button id="btn-clear-cache"></button>
     `;
 });
 
 describe('Library UI', () => {
     beforeEach(() => {
-        // Reset store mock
         store.state = {
             resources: [],
-            settings: { layout: 'grid' }
+            settings: { layout: 'grid', sortBy: 'recent' }
         };
-        
+        library.elements.list = document.getElementById('resource-list');
+        library.elements.filterContainer = document.getElementById('filter-container');
+        library.elements.btnGrid = document.getElementById('view-grid');
+        library.elements.btnList = document.getElementById('view-list');
+        library.elements.sortSelect = null;
+        library.currentListResources = null;
+
         jest.clearAllMocks();
     });
 
     afterEach(() => {
         document.body.innerHTML = '';
+        library.viewer = null;
+        library.router = null;
+        jest.restoreAllMocks();
     });
 
     describe('Resource Rendering', () => {
+        test('opens images with the sorted photo gallery', () => {
+            const photoB = { id: 'b.jpg', title: 'B', type: 'image' };
+            const photoA = { id: 'a.jpg', title: 'A', type: 'image' };
+            const open = jest.fn();
+            const router = {};
+            store.state.resources = [photoB, { id: 'clip.mp4', type: 'video' }, photoA];
+            store.state.settings.sortBy = 'name';
+            library.viewer = { open };
+            library.router = router;
+
+            library._openResource(photoB);
+
+            expect(open).toHaveBeenCalledWith(photoB, router, [photoA, photoB]);
+        });
+
+        test('clears the recently opened section from the home view', () => {
+            const photo = { id: 'photo.jpg', title: 'Photo', type: 'image', url: '/photo.jpg' };
+            store.state.resources = [photo];
+            store.state.recent = [photo];
+            store.state.pinned = [];
+            library.elements.list = document.getElementById('resource-list');
+            library.elements.filterContainer = document.getElementById('filter-container');
+
+            library.renderHome();
+            expect(document.querySelector('.recent-section')).not.toBeNull();
+
+            document.querySelector('[data-action="clear-recent"]').click();
+
+            expect(store.getRecentResources()).toEqual([]);
+            expect(localStorage.setItem).toHaveBeenCalledWith('techbros_recent', '[]');
+            expect(document.querySelector('.recent-section')).toBeNull();
+        });
+
+        test('keeps Browse all files separate from format categories', () => {
+            store.state.resources = [
+                { id: 'notes.pdf', title: 'Notes.pdf', type: 'pdf', size: 1024 },
+                { id: 'photo.jpg', title: 'Photo.jpg', type: 'image', url: '/photo.jpg', size: 2048 }
+            ];
+            store.state.pinned = [];
+            store.state.recent = [];
+
+            library.renderHome();
+
+            expect([...document.querySelectorAll('.category-grid .category-info h3')].map(node => node.textContent))
+                .not.toContain('All Files');
+            const browseAll = document.querySelector('.browse-all-files');
+            expect(browseAll.textContent).toContain('2 files');
+            expect(browseAll.closest('.category-grid')).toBeNull();
+
+            browseAll.click();
+
+            expect(document.querySelector('.breadcrumb-item.active').textContent).toBe('All Files');
+            expect(library.elements.list.querySelectorAll('.resource-card')).toHaveLength(2);
+        });
+
+        test('renders resource details in the default file list', () => {
+            const resource = {
+                id: 'notes.pdf',
+                title: 'Notes.pdf',
+                type: 'pdf',
+                size: 1024,
+                added: '2026-12-01T00:00:00.000Z'
+            };
+            store.state.settings = {};
+            store.state.pinned = [];
+            library.elements.list = document.getElementById('resource-list');
+
+            library.renderList([resource]);
+
+            const list = library.elements.list;
+            const row = list.querySelector('.resource-card');
+            expect(list.classList.contains('list-view')).toBe(true);
+            expect(list.querySelector('.resource-list-header').textContent).toContain('Date added');
+            expect(row.querySelector('.card-content h3').textContent).toBe('Notes.pdf');
+            expect(row.querySelector('.resource-meta-type').textContent).toContain('PDF');
+            expect(row.querySelector('.resource-meta-size').textContent).toContain('1.00 KB');
+        });
+
+        test('shows thumbnails for image files', () => {
+            store.state.pinned = [];
+
+            const card = library._createResourceCard({
+                id: 'photo.jpg',
+                title: 'Photo.jpg',
+                type: 'image',
+                url: '/photo.jpg'
+            });
+
+            expect(card.querySelector('.resource-thumbnail').getAttribute('src')).toBe('/photo.jpg');
+            expect(card.querySelector('.resource-thumbnail').loading).toBe('lazy');
+        });
+
+        test('keeps file rows as groups with an accessible open control', () => {
+            const open = jest.fn();
+            library.viewer = { open };
+            library.router = {};
+            store.state.pinned = [];
+            const resource = { id: 'notes.pdf', title: 'Notes.pdf', type: 'pdf' };
+            const card = library._createResourceCard(resource);
+
+            expect(card.getAttribute('role')).toBe('group');
+            expect(card.querySelector('.resource-open-title').getAttribute('aria-label')).toBe('Open Notes.pdf');
+
+            card.querySelector('.resource-open-title').click();
+
+            expect(open).toHaveBeenCalledWith(resource, library.router, undefined);
+        });
+
+        test('restores the selected layout and applies view-toggle changes', () => {
+            library.elements.list = document.getElementById('resource-list');
+            library.elements.btnGrid = document.getElementById('view-grid');
+            library.elements.btnList = document.getElementById('view-list');
+            store.state.settings.layout = 'grid';
+
+            library._bindViewToggles();
+            expect(library.elements.list.classList.contains('list-view')).toBe(false);
+            expect(library.elements.btnGrid.classList.contains('active')).toBe(true);
+
+            library.elements.btnList.click();
+
+            expect(library.elements.list.classList.contains('list-view')).toBe(true);
+            expect(store.state.settings.layout).toBe('list');
+        });
+
+        test('keeps the active category when sorting its files', () => {
+            store.state.resources = [
+                { id: 'b.pdf', title: 'Beta', type: 'pdf', size: 1024 },
+                { id: 'a.pdf', title: 'Alpha', type: 'pdf', size: 2048 }
+            ];
+            store.state.pinned = [];
+            library._bindSortControl();
+            library.renderFolder('pdf');
+            const sort = document.getElementById('library-sort');
+
+            sort.value = 'name';
+            sort.dispatchEvent(new Event('change'));
+
+            expect(library.currentFolder).toBe('pdf');
+            expect([...library.elements.list.querySelectorAll('.resource-card h3')].map(node => node.textContent))
+                .toEqual(['Alpha', 'Beta']);
+        });
+
         test('calculates stats correctly', () => {
             const resources = [
                 { id: '1', title: 'Test PDF', type: 'pdf', size: 1024 * 1024 },
@@ -109,7 +263,7 @@ describe('Library UI', () => {
             ];
 
             const query = 'calculus';
-            const filtered = resources.filter(r => 
+            const filtered = resources.filter(r =>
                 r.title.toLowerCase().includes(query.toLowerCase())
             );
 

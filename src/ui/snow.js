@@ -1,18 +1,14 @@
-/* === VISUAL EFFECTS === */
-
 export class SnowSystem {
   constructor() {
     this.canvas = null;
     this.ctx = null;
     this.flakes = [];
-    this.flakeCount = 100;
+    this.flakeCount = 24;
     this.animationFrameId = null;
     this.width = 0;
     this.height = 0;
     this.mouse = { x: -1000, y: -1000 };
   }
-
-  /* === INITIALIZATION === */
 
   init() {
     this.canvas = document.createElement('canvas');
@@ -24,16 +20,12 @@ export class SnowSystem {
     this.canvas.style.width = '100%';
     this.canvas.style.height = '100%';
     this.canvas.style.pointerEvents = 'none';
-    this.canvas.style.zIndex = '9999';
+    this.canvas.style.zIndex = '0';
 
     document.body.appendChild(this.canvas);
     this.boundResize = this.resize.bind(this);
     window.addEventListener('resize', this.boundResize);
     this.resize();
-
-    if (this.width < 768) {
-        this.flakeCount = 50;
-    }
 
     this.boundMouseMove = (e) => {
         let clientX, clientY;
@@ -55,8 +47,6 @@ export class SnowSystem {
     this.loop();
   }
 
-  /* === CONTROLS === */
-
   pause() {
     if (this.canvas) this.canvas.style.display = 'none';
     if (this.animationFrameId) {
@@ -77,9 +67,12 @@ export class SnowSystem {
     this.height = window.innerHeight;
     this.canvas.width = this.width;
     this.canvas.height = this.height;
+    const flakeCount = this.width < 768 ? 12 : 24;
+    if (flakeCount !== this.flakeCount) {
+      this.flakeCount = flakeCount;
+      if (this.flakes.length) this.createFlakes();
+    }
   }
-
-  /* === RENDER LOGIC === */
 
   createFlakes() {
     this.flakes = [];
@@ -89,8 +82,8 @@ export class SnowSystem {
         y: Math.random() * this.height,
         opacity: Math.random(),
         speedX: Math.random() * 1 - 0.5,
-        speedY: Math.random() * 3 + 1,
-        radius: Math.random() * 3 + 1
+        speedY: Math.random() * 1.2 + 0.4,
+        radius: Math.random() * 1.4 + 0.6
       });
     }
   }
@@ -124,7 +117,7 @@ export class SnowSystem {
   draw() {
     this.ctx.clearRect(0, 0, this.width, this.height);
 
-    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
     this.ctx.beginPath();
 
     for (let i = 0; i < this.flakeCount; i++) {

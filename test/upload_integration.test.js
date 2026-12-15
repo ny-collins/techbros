@@ -1,6 +1,5 @@
 import { store } from '../src/store.js';
 
-// Mock fetch globally
 global.fetch = jest.fn();
 
 describe('Integration Tests - Upload Flow', () => {
@@ -11,15 +10,15 @@ describe('Integration Tests - Upload Flow', () => {
             settings: { theme: 'dark', layout: 'grid' },
             user: { peerId: null, pin: null }
         };
-        
+
         fetch.mockClear();
         jest.clearAllMocks();
     });
 
     describe('Simple Upload (< 100MB)', () => {
         test('rejects invalid PIN', async () => {
-            const mockFile = new File(['content'], 'test.pdf', { 
-                type: 'application/pdf' 
+            const mockFile = new File(['content'], 'test.pdf', {
+                type: 'application/pdf'
             });
 
             fetch.mockResolvedValueOnce({
@@ -34,22 +33,21 @@ describe('Integration Tests - Upload Flow', () => {
 
     describe('Error Handling', () => {
         test('emits error event on upload failure', async () => {
-            const mockFile = new File(['content'], 'test.pdf', { 
-                type: 'application/pdf' 
+            const mockFile = new File(['content'], 'test.pdf', {
+                type: 'application/pdf'
             });
-            Object.defineProperty(mockFile, 'size', { value: 5 * 1024 * 1024 }); // 5MB
+            Object.defineProperty(mockFile, 'size', { value: 5 * 1024 * 1024 });
 
             fetch.mockRejectedValue(new Error('Upload failed'));
 
-            // Upload should reject
             await expect(store.uploadResource(mockFile, '1234')).rejects.toThrow();
         });
 
         test('provides meaningful error message for network failure', async () => {
-            const mockFile = new File(['content'], 'test.pdf', { 
-                type: 'application/pdf' 
+            const mockFile = new File(['content'], 'test.pdf', {
+                type: 'application/pdf'
             });
-            Object.defineProperty(mockFile, 'size', { value: 5 * 1024 * 1024 }); // 5MB
+            Object.defineProperty(mockFile, 'size', { value: 5 * 1024 * 1024 });
 
             fetch.mockRejectedValue(new Error('Failed to fetch'));
 

@@ -1,943 +1,449 @@
-# Technical Architecture
+# TechBros Library: Architecture
 
-**Project:** TechBros Library  
-**Version:** 3.0.0  
-**Author:** Collins Mwangi  
-**Last Updated:** 4 February 2026
+| | |
+|---|---|
+| **Project** | TechBros Library (https://techbros.pages.dev) |
+| **Document version** | 4.2-draft (supersedes the v3.0.0 document of 4 February 2026) |
+| **Maintainer** | Collins |
+| **Last updated** | 15 December 2026 |
+| **Basis** | Repository review and design discussions through 15 December 2026; source facts and remaining work are cross-referenced below. |
 
-## Table of Contents
+## 0. How to read this document
 
-1. [System Overview](#1-system-overview)
-2. [Architectural Principles](#2-architectural-principles)
-3. [System Architecture](#3-system-architecture)
-4. [Data Flow](#4-data-flow)
-5. [Core Subsystems](#5-core-subsystems)
-6. [Storage Layer](#6-storage-layer)
-7. [Network Architecture](#7-network-architecture)
-8. [Security Model](#8-security-model)
-9. [Performance Optimizations](#9-performance-optimizations)
-10. [Directory Structure](#10-directory-structure)
-11. [Build and Deployment](#11-build-and-deployment)
+Every statement about the future carries a status tag, so that intent is never confused with fact.
 
----
+| Tag | Meaning |
+|---|---|
+| **AS-BUILT** | Describes the code as it exists today. Derived from reading the source. |
+| **DECIDED** | A choice the maintainer has made. |
+| **PROPOSED** | A recommendation made during review that the maintainer has not yet accepted. |
+| **OPEN** | A question that must be answered before the related work starts. |
+| **DEFERRED** | Consciously postponed, with the trigger that would bring it back. |
 
-## 1. System Overview
+Where AS-BUILT behaviour was inferred from reading code and not observed by running it, the text says "by reading". One defect (F1) was reproduced in isolation.
 
-TechBros Library is a client-centric Progressive Web Application designed for educational resource distribution in bandwidth-constrained environments. The system operates on a hybrid architecture combining static site delivery with serverless edge computing and peer-to-peer data transfer.
+## 1. Purpose and scope
 
-### Design Constraints
+TechBros is a Progressive Web App for distributing study material among students. Its original goals, stated by the maintainer, are:
 
-- **Network Unreliability:** Assumes intermittent or absent internet connectivity
-- **Device Limitations:** Targets devices with limited RAM (2-4GB) and storage
-- **Data Conservation:** Minimizes cloud bandwidth through peer-to-peer distribution
-- **Platform Diversity:** Runs on mobile, tablet, and desktop browsers
+1. Hold large course files (PDF, PPTX, DOCX and similar) in object storage so they need not be sent person to person.
+2. Let a user keep only chosen files on their own device, for offline access, without saving them as ordinary downloads.
+3. Allow direct device-to-device transfer, without uploading to the cloud, including for temporary files.
 
-### Technology Stack
+This document records what exists, what has been decided, and the intended path if the project grows.
 
-**Frontend Runtime:**
-- Vanilla JavaScript (ES2020+)
-- Service Worker API
-- IndexedDB API
-- WebRTC DataChannel
-- File System Access API
+## 2. Decision log
 
-**Build System:**
-- Vite 7.3.1 (bundler and dev server)
-- Babel 7.29.0 (JavaScript transpilation)
-- ESLint 9.39.2 (code linting)
+| ID | Decision | Status | Notes |
+|---|---|---|---|
+| D1 | TechBros remains public. Reading and downloading require no account, email or credential. | DECIDED | Contributions are the only thing that may require a credential. |
+| D2 | Contributions are by invite-only contributors, implemented first. | DECIDED | Replaces the single shared admin PIN. |
+| D3 | Open uploads with an approval queue. | DEFERRED | Revisit when invite handling exceeds what the maintainer can administer, or when uninvited people ask to contribute. |
+| D4 | Organisation by file type remains the primary layout. | DECIDED | Unit and week of study to be introduced later, initially for a restricted collection (see D7). |
+| D5 | Share files device to device (one person's devices, or two people) without cloud upload, including temporary files. | DECIDED | Online QR is the quick-connect path (one scan); a typed code is the fallback. Offline pairing is an explicit two-QR exchange on the same Wi-Fi or hotspot. Either peer can send files or chat. |
+| D6 | Purpose of pinning: keep chosen files available inside the app without a connection, without saving them as user-visible downloads. | DECIDED (purpose) | Semantics (durability, versions, eviction) are PROPOSED, see section 5.6. |
+| D7 | Whether a restricted-access variant is a separate product or an access policy on collections of one product. | OPEN | Proposal: one product, access policy per collection (section 5.2). |
+| D8 | Legal and policy posture (copyright, takedown, terms, personal data). | OPEN | Not yet examined. See section 7. |
+| D10 | Invite codes are single-use, one per person (resolves O1). | DECIDED | `max_uses` stays in the schema at default 1, so reusable codes remain possible later without a migration. |
+| D11 | Token recovery uses administrator re-link (A) and several device tokens per contributor (C). A self-service recovery string (B) is not built now. | DECIDED | B remains a documented option (section 5.4.3 and section 6) and needs no schema change. Resolves O2. |
+| D12 | Only the administrator issues invites. `can_invite` stays in the schema, unused. | DECIDED | Resolves O3. |
+| D13 | Contributors may upload and rename or remove their own files. Only the administrator removes others' files. Removed files are restorable until purged. | DECIDED | Resolves O4. |
+| D14 | Per-contributor limits: 5 uploads per day, maximum file size (1 GiB here, amended to 500 MB by D16), and a byte quota (default figure not yet chosen, see O14). Sizes are verified against R2 at completion. | DECIDED | Resolves O5. The daily count of 5 is read as per calendar day (UTC); confirm if a different window was meant. |
+| D15 | Invites expire after 7 days (`new`, `relink`) and 10 minutes (`device`). A redeemed code shows an "already used" message to the next person who tries it, and the administrator view shows when each invite was redeemed. | DECIDED | Resolves O6. |
+| D16 | Storage limits: global ceiling of 8 GB, default quota of 500 MB per contributor, maximum single file of 500 MB (amends D14, which said 1 GiB), and removed files purged after 7 days. | DECIDED | Resolves O14 and O16. The bucket was reported at 204.87 MB in the Cloudflare dashboard on 13 November 2026 (to be cross-checked against the list endpoint). |
+| D17 | File IDs are random and opaque, with a separate `sha256` column (not content-hash IDs). | DECIDED | Resolves O7. |
+| D18 | Upload authentication: the secret is accepted only by `upload_init` and the small-file endpoint. Part, complete and abort calls use a signed token (HMAC-SHA256 keyed from the secret, valid 6 hours, bound to one key and upload id). | DECIDED | Implemented. This is the pattern Stage 1 contributor tokens will extend. |
+| D19 | Rate limiting of the endpoints that accept the secret is done with counters in D1 (failed attempts per client address, checked before the comparison), not with Cloudflare's rate-limit binding. | PROPOSED | The binding is not available to Pages projects (wrangler 4.162.0 rejects `ratelimits`, 29 November 2026) and WAF rate-limiting rules need a zone, which `pages.dev` is not. The hook point is `checkUploadAuth`. |
+| D20 | Toolchain: Node 22.12 or newer; wrangler `^4.162.0`. | DECIDED | Wrangler 4.162.0 requires Node 22.12 or newer. `engines` in `package.json` updated. |
+| D9 | No full rewrite. Fix the data model first and migrate the server layer and `store.js`. | PROPOSED | Rationale in section 5.1. |
 
-**Testing:**
-- Jest 30.2.0 (unit testing framework)
-- JSDOM 30.2.0 (DOM simulation)
+## 3. Current architecture (AS-BUILT)
 
-**Cloud Infrastructure:**
-- Cloudflare Pages (static hosting)
-- Cloudflare Workers (serverless functions)
-- Cloudflare R2 (object storage)
+State on 15 December 2026, after the changes listed in section 9. The D16 limits (500 MB files, contributor quotas, and an 8 GB ceiling) are decided but not fully enforced in code; see the remaining-work summary and Stage 1.
 
-**External Dependencies:**
-- PeerJS 1.5.4 (WebRTC abstraction)
-- PDF.js 5.4.624 (PDF rendering)
-- Phosphor Icons 2.1.1 (UI iconography)
-- QRCode.js 1.0.0 (QR code generation)
-- music-metadata 11.11.2 (audio metadata extraction)
+### 3.1 Overview
 
----
-
-## 2. Architectural Principles
-
-### 2.1 Offline-First Design
-
-The application prioritizes local functionality over network-dependent features. All core operations (browsing, viewing, searching) function without internet access.
+A static single-page application served from Cloudflare Pages, with a small set of Pages Functions as the server, one R2 bucket for file bytes, and PeerJS (public signalling broker) plus WebRTC for peer-to-peer transfer. There is no database. The only server-side state is the set of objects in R2.
 
 ```
-Network Availability Spectrum:
-┌────────────────────────────────────────────────────────┐
-│ Offline          │ Online (Degraded)  │ Online (Full)  │
-├──────────────────┼────────────────────┼────────────────┤
-│ Browse Library   │ Sync Resources     │ Cloud Upload   │
-│ Search Content   │ P2P with Signaling │ R2 Download    │
-│ View Files       │ Background Sync    │ List Refresh   │
-│ P2P (Manual)     │                    │                │
-└────────────────────────────────────────────────────────┘
+ Browser (PWA)                               Cloudflare
+ +-----------------------------+        +-----------------------------------+
+ | UI: router, library, viewer |        | Pages (static assets, _headers)   |
+ | store.js (state, upload,    | -----> | Functions:                        |
+ |   pin, search worker)       |        |   GET  /api/list                  |
+ | sw.js (cache strategies,    |        |   PUT  /api/upload      (secret)  |
+ |   ranges from pinned cache) |        |   POST /api/upload_init (secret)  |
+ | db.js (IndexedDB: transfer) |        |   PUT  /api/upload_part (token)   |
+ | p2p.js (PeerJS / manual)    |        |   POST /api/upload_complete (tok) |
+ +--------------+--------------+        |   POST /api/upload_abort (token)  |
+                |                       |   GET and HEAD /cdn/[[path]]      |
+                | WebRTC data channel   +----------------+------------------+
+                v                                        |
+        Other browser                                    v
+        (via PeerJS public broker)                  R2 bucket (binding BUCKET)
 ```
 
-### 2.2 Progressive Enhancement
+### 3.2 Technology
 
-Features degrade gracefully based on browser capability and network conditions:
+| Layer | Technology |
+|---|---|
+| Client | Vanilla JavaScript (ES modules), Service Worker, IndexedDB, Cache API, WebRTC |
+| Build | Vite (with a compression plugin and public source maps), Babel |
+| Tests | Jest with two projects: `browser` (jsdom) for client code and `server` (Node) for Functions and end-to-end upload tests |
+| Hosting | Cloudflare Pages and Pages Functions |
+| Storage | Cloudflare R2 (binding `BUCKET`, bucket `techbros-uploads`) |
+| Tooling | Node 22.12 or newer, wrangler 4.162 |
+| Libraries | PeerJS, PDF.js, QR code generation, music-metadata, Phosphor icons |
 
-1. **Baseline:** Static HTML/CSS rendering
-2. **Enhanced:** JavaScript interactivity and routing
-3. **Advanced:** Service Worker caching and background sync
-4. **Premium:** WebRTC peer-to-peer transfer
+Configuration inputs: `UPLOAD_SECRET` (a Pages secret), `VITE_TURN_*` (TURN settings, compiled into the client bundle). Local preview reads `.env`; the preview bucket is a local simulation under `.wrangler/state` and is empty by design.
 
-### 2.3 Client-Heavy Architecture
+### 3.3 Server functions
 
-Business logic resides in the browser to minimize server dependency. The server's role is reduced to:
-- Static asset delivery
-- Resource metadata catalog
-- WebRTC signaling coordination
-- Object storage proxy
+| Endpoint | Behaviour |
+|---|---|
+| `GET /api/list` | Lists every object, following R2 paging. Title is the key without its last extension and with underscores shown as spaces. Type comes from the extension, ignoring case (`docx`, `pptx`, `xlsx` are `document`). `date` is the upload time. Covers are attached by the `.cover.jpg` naming convention. No authentication. |
+| `PUT /api/upload` | Small files (the client uses it up to 10 MB). Requires the secret in `X-Custom-Auth`. Fails closed with 503 when `UPLOAD_SECRET` is unset. Constant-time comparison. Optional `UPLOAD_LIMITER` hook (see D19; the binding cannot be configured on Pages). Validates name, MIME type and size (500 MB). Refuses an existing name with 409. A per-isolate in-memory limiter remains and is ineffective. |
+| `POST /api/upload_init` | Requires the secret, same hook and validation (declared size up to 1 GiB; D16 lowers this to 500 MB, not yet enforced). Refuses an existing name with 409. Returns `uploadId`, `key` and a signed upload token. |
+| `PUT /api/upload_part`, `POST /api/upload_complete`, `POST /api/upload_abort` | Require `X-Upload-Token`, valid for the given key and upload id. They do not accept the secret. Malformed bodies get 400. |
+| `GET` and `HEAD /cdn/[[path]]` | Reads the R2 object named by the path. Supports `Range` (206, and 416 with the size), conditional requests (304), `Accept-Ranges`, `nosniff`, `Content-Security-Policy: sandbox` for HTML and SVG, and answers 404 for malformed paths. Cache lifetime is one year. |
 
----
+The key of an object is its sanitised filename. There is no delete, rename or edit endpoint; removal is done in the dashboard or with wrangler. Rules in `public/_headers` do not apply to Functions responses (taken from prior knowledge, see section 8), which is why `/cdn` sets its own headers.
 
-## 3. System Architecture
+### 3.4 Client
 
-### 3.1 High-Level Architecture
+- **Catalogue.** `store.js` fetches `/api/list` and `/resources.json` (currently an empty array). Both catalogues and both ingestion paths (wrangler scripts and the web uploader) still exist.
+- **Library.** Pinned and recently opened files are distinct from category browsing and the explicit all-files list. The library supports grid/list layouts, file-type categories, sorting, selection/actions, and clearing recent history. Categories are Videos, Audio, Documents (PDF and Office files together), Images and Other. All click handlers are attached from script, because the CSP blocks inline handlers.
+- **Viewers and responsive UI.** PDF.js, native audio/video, and image viewers are loaded as needed. Images can be browsed as a gallery with touch-swipe navigation. The phone layout adapts the library, help/about/export screens, file viewer, and Airshare chat to narrow viewports.
+- **Pinning.** Pinned bytes live in the dedicated cache `techbros-pinned-v1`, which nothing trims. Pinned ids and a record of each pinned resource are kept in `localStorage`. At start-up pins are reconciled with the cache and any copies in the old cache are migrated. Pinned items remain listed when the catalogue is unavailable. Persistent storage is requested on pinning. Clearing data removes both caches and the pin records.
+- **Service worker.** Application shell is precached under a version rewritten at build. Pinned and resource caches are consulted for `/cdn/*`. Range requests on cached files are answered by slicing one stored copy of the file and reusing it across seeks.
+- **Upload.** Files above 10 MB use multipart in 6 MiB parts, one at a time, authorised by the per-upload token. Smaller files use the single request endpoint with the secret.
+- **Search.** A web worker receives the whole resource array on each query (unchanged).
+- **IndexedDB (`db.js`).** Used only for P2P transfer chunks, read back in order through a real streaming generator that reports a missing chunk.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        BROWSER RUNTIME                          │
-│                                                                 │
-│  ┌───────────────────────────────────────────────────────────┐  │
-│  │                     UI LAYER                              │  │
-│  │  ┌────────────┐  ┌──────────┐  ┌────────────────────┐     │  │
-│  │  │  Router    │  │ Library  │  │  Viewer (PDF/AV)   │     │  │
-│  │  │ (SPA Nav)  │  │  (Grid)  │  │   + Controls       │     │  │
-│  │  └────────────┘  └──────────┘  └────────────────────┘     │  │
-│  │  ┌────────────┐  ┌──────────┐  ┌────────────────────┐     │  │
-│  │  │  P2P UI    │  │  Search  │  │  Settings Dialog   │     │  │
-│  │  │ (QR/Chat)  │  │   Bar    │  │  (Theme/Prefs)     │     │  │
-│  │  └────────────┘  └──────────┘  └────────────────────┘     │  │
-│  └───────────────────────────────────────────────────────────┘  │
-│                              │                                  │
-│                              ▼                                  │
-│  ┌───────────────────────────────────────────────────────────┐  │
-│  │                  BUSINESS LOGIC LAYER                     │  |
-│  │  ┌────────────┐  ┌──────────┐  ┌────────────────────┐     │  │
-│  │  │   Store    │  │   P2P    │  │  Error Handler     │     │  │
-│  │  │  (State)   │  │ Service  │  │   (Centralized)    │     │  │
-│  │  └────────────┘  └──────────┘  └────────────────────┘     │  │
-│  │  ┌────────────┐  ┌──────────┐  ┌────────────────────┐     │  │
-│  │  │ PDF Viewer │  │  Security│  │  Integrity Check   │     │  │
-│  │  │  Engine    │  │ Sanitizer│  │  (File Hash)       │     │  │
-│  │  └────────────┘  └──────────┘  └────────────────────┘     │  │
-│  └───────────────────────────────────────────────────────────┘  │
-│                              │                                  │
-│                              ▼                                  │
-│  ┌───────────────────────────────────────────────────────────┐  │
-│  │                   STORAGE LAYER                           │  │
-│  │  ┌──────────────────┐  ┌─────────────────────────────┐    │  │
-│  │  │   IndexedDB      │  │      Cache API              │    │  │
-│  │  │  ┌────────────┐  │  │  ┌─────────────────────┐    │    │  │
-│  │  │  │  Chunks    │  │  │  │  App Shell (HTML)   │    │    │  │
-│  │  │  │  Metadata  │  │  │  │  Assets (CSS/JS)    │    │    │  │
-│  │  │  │  Transfers │  │  │  │  Vendor Libraries   │    │    │  │
-│  │  │  └────────────┘  │  │  └─────────────────────┘    │    │  │
-│  │  └──────────────────┘  └─────────────────────────────┘    │  │
-│  │  ┌──────────────────┐  ┌─────────────────────────────┐    │  │
-│  │  │  localStorage    │  │  File System Access API     │    │  │
-│  │  │  (Settings)      │  │  (Download Streaming)       │    │  │
-│  │  └──────────────────┘  └─────────────────────────────┘    │  │
-│  └───────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                 ┌────────────┴────────────┐
-                 ▼                         ▼
-        ┌─────────────────┐       ┌──────────────────┐
-        │  WebRTC Peers   │       │  Cloudflare Edge │
-        │  (P2P Network)  │       │    (Optional)    │
-        └─────────────────┘       └──────────────────┘
-```
+### 3.5 Peer-to-peer
 
-### 3.2 Component Interaction Flow
+Online mode uses PeerJS on the public broker, with a cryptographically generated 16-character pairing code and an Airshare-specific peer-ID prefix. The host displays a connection QR; the other device scans once. Entering the code is the fallback. Offline mode uses a two-way QR offer/answer exchange and requires both devices to be on the same Wi-Fi or hotspot. After pairing, either peer can chat or send files; incoming files require explicit recipient approval. Real-device verification of the full flows remains outstanding.
 
-```
-User Action (Click/Touch)
-    │
-    ▼
-┌─────────────────────┐
-│  UI Event Handler   │  (ui/library.js, ui/viewer.js, etc.)
-└──────────┬──────────┘
-           │
-           ▼
-┌─────────────────────┐
-│   Router            │  (ui/router.js - URL state management)
-└──────────┬──────────┘
-           │
-           ▼
-┌─────────────────────┐
-│   Store (State)     │  (store.js - centralized state)
-└──────────┬──────────┘
-           │
-           ├─────────────────┬────────────────┬──────────────┐
-           ▼                 ▼                ▼              ▼
-    ┌───────────┐   ┌──────────────┐   ┌─────────┐   ┌──────────┐
-    │ IndexedDB │   │  P2P Service │   │  Fetch  │   │ UI Update│
-    │  (db.js)  │   │   (p2p.js)   │   │   API   │   │  (DOM)   │
-    └───────────┘   └──────────────┘   └─────────┘   └──────────┘
-```
+| Packet | Direction | Purpose |
+|---|---|---|
+| `meta` | sender to receiver | Name, size, type, chunk count, transfer id, hash. |
+| `transfer-accepted` | receiver to sender | Includes `resumeIndex`. `ack: true` marks a receiver that supports confirmation and flow control; without it the sender behaves as before. |
+| `transfer-rejected` | receiver to sender | Quota exceeded. |
+| `chunk` | sender to receiver | 64 KiB, in order. The receiver handles packets one at a time, in arrival order. |
+| `transfer-progress` | receiver to sender | Chunks processed, sent every 8 chunks. The sender never gets more than 256 chunks ahead, and fails the transfer after 60 seconds without progress. |
+| `transfer-complete` | receiver to sender | Sent after the file is saved and checked; carries whether the hash matched. The sender shows "Sent" only on receiving it. |
+| `transfer-failed` | receiver to sender | A reason. The receiver deletes partial data, so a retry starts clean. |
+| `transfer-cancel` | sender to receiver | The receiver deletes partial data. |
+| `ping` | both | Every 5 seconds. A peer silent for 30 seconds is treated as gone and its transfers fail. |
+| `chat` | both | Text. |
 
----
+Files up to 100 chunks (6.4 MB) are assembled in memory and larger ones through a streaming read from IndexedDB. The sender supplies the integrity hash (S3); new transfers verify size and hash before delivery, while legacy hashless transfers can only be size-checked. Hash calculation still reads the whole file into memory, so bounded-memory hashing remains open.
 
-## 4. Data Flow
+### 3.6 Tests
 
-### 4.1 Application Initialization
+Two Jest projects: `browser` (jsdom, with `test/setup.js`) and `server` (Node, under `test/server/`), which runs the Functions, a full client-to-server multipart upload, the `/cdn` behaviour and the upload tokens. The 15 December 2026 run passed 20 suites and 207 tests. Verification scripts used during development (receive-race and delivery simulations, with fake database and bucket) are not part of the repository.
 
-```
-Browser Loads URL (techbros.pages.dev)
-    │
-    ▼
-Service Worker Intercepts Request
-    │
-    ├─ Cache Hit? ──YES──> Return Cached Response
-    │                               │
-    NO                              │
-    │                               │
-    ▼                               │
-Fetch from Network                  │
-    │                               │
-    ▼                               │
-Cache Response + Return         ◄───┘
-    │
-    ▼
-HTML Parsed → Execute theme-init.js (prevent FOUC)
-    │
-    ▼
-Load app.js (Entry Point)
-    │
-    ▼
-┌────────────────────────────────────────────┐
-│ Initialize Core Modules:                   │
-│  1. Store (state management)               │
-│  2. P2P Service (WebRTC setup)             │
-│  3. Router (history API)                   │
-│  4. UI Manager (event delegation)          │
-└────────────────────────────────────────────┘
-    │
-    ▼
-Load Resources:
-├─ localStorage (settings, theme)
-├─ IndexedDB (cached files, ongoing transfers)
-├─ /resources.json (metadata catalog)
-└─ /api/list (cloud resources if online)
-    │
-    ▼
-Render Initial View (Library Grid)
-```
+### 3.7 Differences from the original v3.0.0 document
 
-### 4.2 File Download Flow (Cloud)
+1. Cloud downloads are stored in the Cache API, not IndexedDB.
+2. The QR exchange is described there as complete in both directions; only the host side exists in the UI.
+3. Per-chunk acknowledgement is described there but did not exist; a different, coarser mechanism now does (3.5).
+4. Signalling uses the public PeerJS broker, not a TechBros function.
+5. The serverless layer is Pages Functions, not Workers.
 
-```
-User Clicks "Download" on Cloud Resource
-    │
-    ▼
-Store.downloadResource(url)
-    │
-    ├─ Check if already in IndexedDB ──YES──> Open from Local
-    │                                                   │
-    NO                                                  │
-    │                                                   │
-    ▼                                                   │
-Fetch with Progress Tracking                            │
-    │                                                   │
-    ├─ Stream Response Body                             │
-    ├─ Read Chunks (256KB)                              │
-    ├─ Update Progress UI                               │
-    └─ Write to IndexedDB                               │
-            │                                           │
-            ▼                                           │
-Extraction (if needed):                                 │
-├─ PDF Metadata (pdf-lib)                               │
-├─ Audio Metadata (music-metadata)                      │
-└─ Generate Cover Image                                 │
-            │                                           │
-            ▼                                           │
-Update Store State (resource now local)                 │
-            │                                           │
-            └──────────────────────────────────────────►┘
-                            │
-                            ▼
-                    Open Viewer
-```
+### 3.8 Remaining work and validation
 
-### 4.3 P2P Transfer Flow
+The following items are not represented as completed merely because their code paths or unit tests exist.
 
-```
-SENDER                                          RECEIVER
-  │                                                │
-  │ 1. User Clicks "Share via QR"                  │
-  │                                                │
-  ▼                                                │
-Generate QR Code with Offer SDP                    │
-  │                                                │
-  │◄───────────────QR SCAN─────────────────────────┤
-  │                                                │
-  │                                           Decode QR
-  │                                           Create Answer SDP
-  │                                                │
-  │◄────────────ANSWER (Manual Copy)───────────────┤
-  │                                                │
-Paste Answer → Establish WebRTC Connection         │
-  │                                                │
-  │═══════════════ DATACHANNEL OPEN ═══════════════│
-  │                                                │
-Send File Metadata (name, size, mime, chunks)      │
-  │───────────────────────────────────────────────►│
-  │                                          Create Transfer Entry
-  │                                          Allocate Buffer
-  │                                                │
-Loop (for each chunk):                             │
-  ├─ Read 64KB chunk                               │
-  ├─ Send via DataChannel                          │
-  │───────────────────────────────────────────────►│
-  │                                          Receive Chunk
-  │                                          Buffer Chunk
-  │                                          (Every 50 chunks)
-  │                                          Batch Write to IndexedDB
-  │                                          Update Progress
-  │                                                │
-  │◄──────────────ACK (bufferedamountlow)──────────┤
-  │                                                │
-Continue Sending                                   │
-  │                                                │
-  │──────────────── FINAL CHUNK ──────────────────►│
-  │                                          Flush Buffer
-  │                                          Write Remaining Chunks
-  │                                          Mark Complete
-  │                                                │
-  │◄──────────────── COMPLETE ─────────────────────┤
-  │                                                │
-Close DataChannel                              Close DataChannel
+| Priority | Remaining work | Current status |
+|---|---|---|
+| Before relying on Airshare broadly | Verify online QR pairing (single scan), offline two-QR pairing, bidirectional chat and file transfer, reject/cancel paths, camera permissions, and large transfers on real Android, iOS, and desktop devices. | Implemented paths; automated tests exist, but real-device end-to-end coverage is still needed. |
+| Upload correctness and abuse resistance | Align the multipart endpoint's 1 GiB limit with the decided 500 MB limit; verify the stored R2 size at completion; enforce contributor quotas and daily limits; configure effective failed-attempt rate limiting for the deployed Pages project. | The small-file route currently caps at 500 MB, while multipart initialization still allows 1 GiB. Contributor quotas and D1-backed limits are not implemented. |
+| Stable catalog and ownership | Add D1 metadata with immutable file IDs, contributor/device tokens, invites, soft removal, and a migration/alias strategy for existing filename-keyed R2 objects. | Proposed in section 5; not started. |
+| Offline and reliability hardening | Correct the service worker's non-GET/API fallback and cache behavior, make multipart uploads resumable, and address the search worker's per-query handler replacement. | Open defects R4-R6 in section 4. |
+| Security and operations | Remove long-lived TURN credentials from the public bundle; review deployed response headers/CSP and dependency advisories; confirm upload-secret provisioning and rotation. | Open findings S1/S4; some hardening depends on the eventual server/data model. |
+| Product and policy decisions | Decide whether removed files remain openable from existing pins; document copyright, takedown, acceptable-use, and personal-data handling; decide whether course/unit organization or restricted collections are needed. | Open decisions O8, O15; course organization and restricted collections are deferred. |
+
+### 3.9 Repository layout
+
+- `src/` contains the browser application, UI, viewers, and shared client utilities.
+- `functions/api/` and `functions/cdn/` contain Cloudflare Pages Functions; `functions/_lib/` contains shared server helpers.
+- `public/` contains static assets and the service worker; `scripts/` contains build, deployment, and catalog utilities.
+- `test/` contains browser tests and `test/server/` contains server and upload-flow tests.
+- `docs/ARCHITECTURE.md` is the current architecture; `docs/archive/` keeps historical documentation. `README.md` stays at the repository root.
+- `dist/`, `node_modules/`, `.wrangler/`, and local `.env` files are generated or machine-specific and are ignored by Git.
+
+## 4. Defect register
+
+Severity is the effect on advertised behaviour or security. "By reading" means found in the source without running it. "Fixed" means changed and covered by tests; items needing a real-browser or real-R2 check say so.
+
+| ID | Area | Finding | Severity | Status |
+|---|---|---|---|---|
+| F1 | P2P | Received files above 100 chunks became an empty blob (an async generator that returned a promise). Reproduced in isolation. | High | Fixed; regression tests pass. Real-browser transfer confirmation pending. |
+| F2 | P2P | Offline QR handshake originally lacked a complete offer/answer exchange. | High | Implemented; two-device verification pending. Online QR pairing is also implemented as the one-scan default path. |
+| F3 | P2P | Chat bubbles never rendered (a `const` used before its declaration). | Medium | Fixed; regression tests pass. Real-browser confirmation pending. |
+| F4 | Offline | Pinned files could be deleted by the service worker's trimming, by the quota error path and by the activation cleanup; pins were not reconciled with the cache and had no stored metadata. | High | Fixed (dedicated cache, metadata, reconciliation, persistent storage). |
+| F5 | Delivery | `/cdn` ignored `Range` and conditional requests; range reads of pinned files loaded the whole file each time. | Medium | Fixed. Real-R2 check pending (curl commands given). |
+| F6 | Metadata | Titles cut at the first dot, `&amp;` shown in titles, no date on cloud files, Office files under "Other", extension matching case-sensitive, silent overwrites, list capped at 1,000 objects. | Medium | Fixed. Remaining root cause: the filename is the identity (Stage 1). |
+| F7 | UI | Inline click handlers blocked by the CSP. | Medium | Fixed |
+| F8 | UI | The upload secret input accepted only 4 characters. | Medium | Fixed |
+| S1 | Auth | Default PIN `1234`, non-constant-time comparison, no rate limiting, secret accepted by five endpoints. | High | Mostly fixed: default removed, constant-time comparison, secret accepted only by init and the small-file endpoint (D18). Open: failed-attempt lockout (D19, Stage 4). The production secret must be a long random value; a 4-digit secret remains guessable. |
+| S2 | P2P | Pairing codes now have 80 bits of cryptographic randomness and an Airshare-specific peer-ID prefix. | High | Fixed for new transfers: recipients must accept each incoming file; pending prompts expire and are rejected if the connection is lost. |
+| S3 | P2P | New transfers require a sender hash and are size/hash checked before delivery; legacy hashless transfers are size-checked only. Hashing still reads the whole file into memory. | Medium | Partly fixed; bounded-memory hashing remains open |
+| S4 | Misc | TURN credentials in the public bundle; unescaped download attribute; HTML and SVG served same-origin without a CSP; malformed paths threw; no list paging; untriaged npm advisories. | Medium | Partly fixed (attribute, `/cdn` headers, malformed paths, paging). Open: TURN credentials, advisories. |
+| R1 | P2P | Race between chunk flushing and finalisation (files over about 3 MB arrived empty or truncated). Reproduced in simulation. | High | Fixed |
+| R2 | P2P | Transfer ids could collide for different file contents with identical names, sizes, and modification times. | Low | Fixed by using the file hash in the transfer id |
+| R3 | P2P | The sender reported completion when data was queued; cancel only removed the bubble; heartbeat never checked; no flow control. | Medium | Fixed; regression tests pass. Real-browser confirmation pending. |
+| R4 | Upload | Parts are sequential and not resumable; declared length is not verified against the stored object. | Low | Open |
+| R5 | Search | The worker's `onmessage` is reassigned per query. | Low | Open |
+| R6 | Service worker | Offline `/api/*` fallback returns `200 []` for every method; `cache.put` attempted for non-GET requests; lazy chunks cached only after online use. | Medium | Open |
+| R7 | Structure | MIME allowlist duplicated in three files; two catalogues and two ingestion paths; hard-coded version string in `clearOldCache`. | Low | Open |
+| R8 | P2P | After an integrity failure the receiver kept the chunks, so a retry sent nothing and hung. | Medium | Fixed |
+
+## 5. Target architecture (PROPOSED unless marked)
+
+### 5.1 Strategy
+
+Most of the application does not depend on how storage and identity work: the shell, viewers, service worker, pin UI and P2P are client-side. The parts that do depend on them are about six Functions and `store.js`. A rewrite is therefore not required if the data model is corrected first. The decisions that are expensive to change once many users hold pinned files and saved URLs are:
+
+1. **File identity.** The key is currently the sanitised filename, and URLs, pins, caches and the one-year cache lifetime all depend on it. Change to an opaque, immutable file ID.
+2. **A metadata store.** Move title, uploader, hash, status and optional study fields out of the filename and into a database (Cloudflare D1).
+3. **A removal path.** Soft deletion through a `status` column and an administrative endpoint.
+4. **Contributor identity** that is not a login (section 5.4).
+
+Everything else (unit and week organisation, restricted collections, P2P redesign, serving public files directly from R2, search) can follow without changing these four.
+
+### 5.2 Invariants and access model
+
+| ID | Invariant |
+|---|---|
+| I1 | The bytes stored under a file ID never change. A replacement is a new file ID. |
+| I2 | Reading a public file requires no credential. |
+| I3 | Every write is attributable to a contributor record. |
+| I4 | Removal is a status change first. Bytes are deleted from R2 as a separate, later step. |
+| I5 | The server's list is a cache on the client. The set of pinned files is local truth and is stored with its own metadata. |
+| I6 | Access policy is data (`visibility`, `status`), not different code paths per deployment. |
+| I7 | Total stored bytes (active files, removed files not yet purged, and in-progress uploads) never exceed a configured ceiling. Uploads that would cross it are refused. (DECIDED, see D16.) |
+
+On decision D7: because of I6, a restricted collection is expected to be a policy applied to the same system rather than a second product. Restricting reads needs four changes together: an authorising read path, a filtered list, stable service-worker cache keys that ignore expiring tokens, and a shorter or revocable cache lifetime for restricted files.
+
+### 5.3 Data model (D1)
+
+Fields marked nullable exist from the start so that later features need no schema change.
+
+```sql
+CREATE TABLE files (
+  id          TEXT PRIMARY KEY,          -- opaque, immutable
+  r2_key      TEXT NOT NULL,             -- e.g. 'files/<id>'
+  name        TEXT NOT NULL,             -- display name as uploaded
+  kind        TEXT NOT NULL,             -- pdf | video | audio | document | other
+  mime        TEXT NOT NULL,
+  size        INTEGER NOT NULL,          -- verified against R2 at completion
+  sha256      TEXT,                      -- for verification of pinned copies
+  uploader_id TEXT REFERENCES contributors(id),
+  created_at  INTEGER NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'active',   -- active | pending | removed
+  visibility  TEXT NOT NULL DEFAULT 'public',   -- public | restricted
+  unit        TEXT,                      -- nullable until organised by study unit
+  week        INTEGER,                   -- nullable
+  tags        TEXT,                      -- nullable JSON array
+  cover_id    TEXT,                      -- nullable
+  removed_at  INTEGER,
+  removed_reason TEXT
+);
+
+CREATE TABLE contributors (
+  id          TEXT PRIMARY KEY,
+  label       TEXT NOT NULL,             -- who this person is, as known to the maintainer
+  invited_by  TEXT,
+  created_at  INTEGER NOT NULL,
+  revoked_at  INTEGER,
+  can_invite  INTEGER NOT NULL DEFAULT 0,
+  quota_bytes INTEGER,                   -- nullable: system default applies when null
+  daily_limit INTEGER                    -- nullable: system default (5 per UTC day) applies when null
+);
+
+CREATE TABLE contributor_tokens (        -- one row per device or browser
+  id             TEXT PRIMARY KEY,
+  contributor_id TEXT NOT NULL REFERENCES contributors(id),
+  token_hash     TEXT NOT NULL,          -- SHA-256 of a 128-bit random token
+  label          TEXT,                   -- e.g. 'phone', 'laptop'
+  created_at     INTEGER NOT NULL,
+  last_used_at   INTEGER,
+  revoked_at     INTEGER
+);
+
+CREATE TABLE invites (
+  id             TEXT PRIMARY KEY,
+  code_hash      TEXT NOT NULL,
+  kind           TEXT NOT NULL DEFAULT 'new',  -- new | relink | device
+  contributor_id TEXT,                   -- required for relink and device, null for new
+  created_by     TEXT NOT NULL,          -- administrator, or the contributor for kind = device
+  created_at     INTEGER NOT NULL,
+  expires_at     INTEGER,                -- nullable; short for kind = device
+  max_uses       INTEGER NOT NULL DEFAULT 1,
+  uses           INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE uploads (                   -- in-progress multipart uploads
+  id          TEXT PRIMARY KEY,
+  contributor_id TEXT NOT NULL,
+  r2_upload_id   TEXT NOT NULL,
+  r2_key      TEXT NOT NULL,
+  declared_size  INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL
+);
 ```
 
----
-
-## 5. Core Subsystems
-
-### 5.1 P2P Service (p2p.js)
-
-The P2P subsystem enables direct file transfer between browsers using WebRTC DataChannel. It supports two modes:
-
-**Online Mode:** Uses PeerJS cloud signaling server for automatic peer discovery.  
-**Offline Mode:** Uses QR codes to exchange SDP offers/answers manually.
-
-#### Key Features
-
-- **Chunked Transfer:** Files split into 64KB chunks to avoid memory exhaustion
-- **Backpressure Handling:** Monitors `bufferedAmount` and pauses sending when channel is congested
-- **Resume Support:** Interrupted transfers can resume from last received chunk
-- **Integrity Verification:** SHA-256 hash validation on completion
-- **Real-time Chat:** Text messaging over the same DataChannel
-
-#### Data Protocol
-
-All messages are JSON-encoded strings sent over the DataChannel:
-
-```javascript
-// File Transfer Initiation
-{
-  "type": "meta",
-  "transferId": "file.pdf-1234567890-1738627200",
-  "name": "lecture_notes.pdf",
-  "size": 10485760,
-  "mime": "application/pdf",
-  "totalChunks": 160,
-  "hash": "a3f5b9c..."
-}
-
-// File Chunk
-{
-  "type": "chunk",
-  "transferId": "file.pdf-1234567890-1738627200",
-  "index": 42,
-  "data": "base64encodeddata..."
-}
-
-// Progress Acknowledgment
-{
-  "type": "progress",
-  "transferId": "file.pdf-1234567890-1738627200",
-  "received": 42
-}
-
-// Transfer Complete
-{
-  "type": "complete",
-  "transferId": "file.pdf-1234567890-1738627200"
-}
-
-// Chat Message
-{
-  "type": "chat",
-  "text": "Transfer starting now",
-  "timestamp": 1738627200
-}
-```
-
-#### Optimization: Batch Writes
-
-The receiver buffers incoming chunks and writes them to IndexedDB in batches of 50 chunks (approximately 3.2MB) to reduce transaction overhead:
-
-```
-Receive Chunk → Buffer (Array)
-                    │
-               (Count % 50 == 0?)
-                    │
-                   YES
-                    │
-                    ▼
-            Batch Write to IDB
-            Clear Buffer
-```
-
-### 5.2 Store (store.js)
-
-Centralized state management singleton. All components read and modify state through the Store API.
-
-**State Structure:**
-
-```javascript
-{
-  resources: Array,        // Combined local + cloud resources
-  activeView: String,      // 'library' | 'viewer' | 'p2p'
-  currentResource: Object, // Currently open file
-  searchQuery: String,
-  settings: {
-    theme: 'dark' | 'light',
-    listView: Boolean,
-    qrShareMode: 'online' | 'offline'
-  }
-}
-```
-
-**Key Methods:**
-
-- `init()`: Load resources from IndexedDB, localStorage, and network
-- `loadResource(id)`: Fetch file blob and metadata
-- `downloadResource(url)`: Stream download with progress tracking
-- `deleteResource(id)`: Remove from IndexedDB
-- `search(query)`: Offload to Web Worker for fuzzy matching
-
-### 5.3 Database Wrapper (db.js)
-
-Thin abstraction layer over IndexedDB with automatic connection management.
-
-**Object Stores:**
-
-1. **resources**: Metadata (id, title, type, size, date, hash)
-2. **chunks**: Raw file data (id, chunkIndex, data)
-3. **transfers**: P2P transfer state (id, progress, status)
-
-**Connection Pooling:**
-
-The database connection remains open after initialization to avoid the overhead of repeated `indexedDB.open()` calls:
-
-```javascript
-let dbConnection = null;
-
-export const db = {
-  async init() {
-    if (dbConnection) return dbConnection;
-    dbConnection = await openDB('TechBros', 3);
-    return dbConnection;
-  },
-  
-  async getChunks(resourceId) {
-    const db = await this.init();
-    return db.getAll('chunks', IDBKeyRange.bound([resourceId, 0], [resourceId, Infinity]));
-  }
-};
-```
-
-### 5.4 PDF Viewer (pdf-viewer.js)
-
-Dedicated PDF rendering component using PDF.js. Features include:
-
-- Page navigation (prev/next)
-- Zoom controls (50%-200%)
-- Canvas-based rendering
-- Lazy page loading (render on-demand)
-- Error handling for corrupted PDFs
-
-**Rendering Pipeline:**
-
-```
-Load PDF Document (PDFDocument.getDocument)
-    │
-    ▼
-Get Page (doc.getPage(pageNum))
-    │
-    ▼
-Calculate Viewport (page.getViewport(scale))
-    │
-    ▼
-Render to Canvas (page.render({ canvasContext, viewport }))
-    │
-    ▼
-Display Canvas in DOM
-```
-
-### 5.5 Service Worker (public/sw.js)
-
-Handles offline functionality and aggressive caching strategy.
-
-**Cache Layers:**
-
-1. **App Cache (v3.0.0):** Critical shell assets (HTML, CSS, JS)
-2. **Resource Cache:** Downloaded files (LRU eviction after 50 items)
-
-**Fetch Strategy:**
-
-```
-Fetch Event Intercepted
-    │
-    ├─ API Request (/api/*)? ──YES──> Network Only
-    │                                      │
-    NO                                  (Cache on Success)
-    │                                      │
-    ▼                                      │
-Cache First Strategy                       │
-    │                                      │
-    ├─ Check Cache ──HIT──> Return     ◄──┘
-    │                           │
-    MISS                        │
-    │                           │
-    ▼                           │
-Fetch from Network              │
-    │                           │
-    ├─ Success? ──YES──> Cache + Return
-    │                               
-    NO                              
-    │                               
-    ▼                               
-Return 404 Page (Offline Fallback)
-```
-
----
-
-## 6. Storage Layer
-
-### 6.1 IndexedDB Schema
-
-**Database Name:** `TechBros`  
-**Version:** 3
-
-**Object Store: resources**
-```
-{
-  keyPath: 'id',
-  indexes: ['type', 'title', 'date'],
-  data: {
-    id: String,           // Unique identifier
-    title: String,        // Display name
-    type: String,         // 'pdf' | 'audio' | 'video' | 'image' | 'archive'
-    size: Number,         // File size in bytes
-    mime: String,         // MIME type
-    date: Timestamp,      // Added/modified date
-    cover: String,        // Base64 cover image or URL
-    hash: String,         // SHA-256 integrity hash
-    isLocal: Boolean,     // Stored locally
-    isCloud: Boolean      // Available in cloud
-  }
-}
-```
-
-**Object Store: chunks**
-```
-{
-  keyPath: ['resourceId', 'index'],
-  data: {
-    resourceId: String,
-    index: Number,
-    data: ArrayBuffer
-  }
-}
-```
-
-**Object Store: transfers**
-```
-{
-  keyPath: 'id',
-  data: {
-    id: String,               // transferId
-    resourceId: String,       // Associated resource
-    direction: 'send' | 'receive',
-    progress: Number,         // 0-100
-    status: 'pending' | 'active' | 'paused' | 'complete' | 'error',
-    chunksReceived: Array,    // Bitmap of received chunks
-    totalChunks: Number,
-    peerName: String
-  }
-}
-```
-
-### 6.2 Storage Quota Management
-
-The application monitors storage usage and implements eviction policies:
-
-```javascript
-// Check available storage
-const estimate = await navigator.storage.estimate();
-const usagePercent = (estimate.usage / estimate.quota) * 100;
-
-// Trigger cleanup if > 80% full
-if (usagePercent > 80) {
-  await db.evictOldResources({ maxAge: 30 * 86400 * 1000 }); // 30 days
-}
-```
-
----
-
-## 7. Network Architecture
-
-### 7.1 Cloud Infrastructure (Cloudflare)
-
-**Deployment Model:** JAMstack (JavaScript + APIs + Markup)
-
-```
-┌────────────────────────────────────────────────────────┐
-│                  Cloudflare Global Network             │
-│                                                        │
-│  ┌──────────────────────────────────────────────────┐  │
-│  │            Cloudflare Pages (CDN)                │  │
-│  │  • Static Asset Delivery (HTML, CSS, JS)         │  │
-│  │  • Automatic HTTPS                               │  │
-│  │  • Global Edge Caching                           │  │
-│  │  • DDoS Protection                               │  │
-│  └──────────────────────────────────────────────────┘  │
-│                       │                                │
-│                       ▼                                │
-│  ┌──────────────────────────────────────────────────┐  │
-│  │         Cloudflare Workers (Functions)           │  │
-│  │  /functions/api/list.js    (GET)                 │  │
-│  │  /functions/api/upload.js  (POST)                │  │
-│  │  /functions/cdn/[[path]].js (Proxy to R2)        │  │
-│  └──────────────────────────────────────────────────┘  │
-│                       │                                │
-│                       ▼                                │
-│  ┌──────────────────────────────────────────────────┐  │
-│  │           Cloudflare R2 (Object Storage)         │  │
-│  │  Bucket: techbros-uploads                        │  │
-│  │  • File Storage                                  │  │
-│  │  • No Egress Fees                                │  │
-│  │  • S3-Compatible API                             │  │
-│  └──────────────────────────────────────────────────┘  │
-└────────────────────────────────────────────────────────┘
-```
-
-### 7.2 API Endpoints
-
-**GET /api/list**
-- Lists all files in R2 bucket
-- Returns JSON array of resource metadata
-- Automatically detects cover images (*.cover.jpg)
-
-**POST /api/upload**
-- Multipart file upload to R2
-- Validates file type and size
-- Generates unique IDs
-
-**GET /cdn/:path**
-- Proxies requests to R2 bucket
-- Sets appropriate Content-Type headers
-- Enables browser caching
-
-### 7.3 WebRTC Signaling
-
-**PeerJS Cloud (Default):**
-- Free signaling server at peerjs.com
-- Used for online P2P mode
-- Handles peer discovery and SDP exchange
-
-**Manual Signaling (Offline Mode):**
-- QR codes encode WebRTC offer SDP
-- User manually copies answer SDP
-- No server dependency
-
----
-
-## 8. Security Model
-
-### 8.1 Content Security Policy
-
-```http
-Content-Security-Policy:
-  default-src 'self';
-  script-src 'self' 'wasm-unsafe-eval';
-  style-src 'self' 'unsafe-inline';
-  img-src 'self' blob: data:;
-  media-src 'self' blob:;
-  connect-src 'self' https://*.peerjs.com wss://*.peerjs.com;
-  worker-src 'self';
-  font-src 'self';
-```
-
-### 8.2 Input Sanitization
-
-All user-provided data is sanitized before rendering:
-
-```javascript
-// security.js
-export function sanitizeFilename(name) {
-  return name
-    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
-    .substring(0, 255);
-}
-
-export function escapeHTML(str) {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-```
-
-### 8.3 File Integrity Verification
-
-All downloaded files are hashed and verified:
-
-```javascript
-// integrity.js
-export async function verifyFile(blob, expectedHash) {
-  const arrayBuffer = await blob.arrayBuffer();
-  const hashBuffer = await crypto.subtle.digest('SHA-256', arrayBuffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  return hashHex === expectedHash;
-}
-```
-
----
-
-## 9. Performance Optimizations
-
-### 9.1 Code Splitting
-
-Vite automatically splits the application into chunks:
-
-- **app.js:** Core application logic
-- **pdf-viewer.js:** Lazy-loaded when PDF opened
-- **p2p.js:** Lazy-loaded when P2P feature used
-- **vendor.js:** Third-party libraries (PeerJS, PDF.js)
-
-### 9.2 Lazy Loading
-
-Large assets are loaded on-demand:
-
-```javascript
-// Defer PeerJS until P2P mode activated
-async function initP2P() {
-  if (!window.Peer) {
-    await import('/vendor/peerjs.min.js');
-  }
-  return new P2PService();
-}
-```
-
-### 9.3 Virtual Scrolling
-
-Library view implements virtual scrolling for large collections:
-
-```javascript
-// Only render visible items + buffer
-const startIndex = Math.floor(scrollTop / itemHeight) - bufferSize;
-const endIndex = startIndex + visibleCount + (bufferSize * 2);
-const visibleResources = allResources.slice(startIndex, endIndex);
-```
-
-### 9.4 Web Worker Offloading
-
-Search operations run in a dedicated worker to prevent main thread blocking:
-
-```javascript
-// search-worker.js
-self.addEventListener('message', (e) => {
-  const { query, resources } = e.data;
-  const results = fuzzySearch(query, resources);
-  self.postMessage(results);
-});
-```
-
----
-
-## 10. Directory Structure
-
-```
-techbros/
-├── public/                      # Static assets (served as-is)
-│   ├── _headers                 # HTTP headers config (Cloudflare)
-│   ├── manifest.json            # PWA manifest
-│   ├── resources.json           # Local resource catalog
-│   ├── robots.txt               # SEO crawling rules
-│   ├── sitemap.xml              # SEO sitemap
-│   ├── sw.js                    # Service Worker (app shell caching)
-│   ├── theme-init.js            # Theme loader (FOUC prevention)
-│   ├── favicon.png              # App icon
-│   ├── fonts/
-│   │   └── inter.css            # Inter font (variable)
-│   ├── resources/               # Empty directory (for local testing)
-│   └── vendor/
-│       ├── peerjs.min.js        # WebRTC library
-│       ├── pdf.worker.min.js    # PDF.js worker thread
-│       └── phosphor/            # Icon fonts and CSS
-│
-├── src/                         # Application source code
-│   ├── app.js                   # Entry point (initializer)
-│   ├── db.js                    # IndexedDB wrapper
-│   ├── p2p.js                   # WebRTC P2P service
-│   ├── pdf-viewer.js            # PDF rendering engine
-│   ├── search-worker.js         # Web Worker for fuzzy search
-│   ├── store.js                 # State management (singleton)
-│   ├── style.css                # Global styles
-│   ├── ui.js                    # UI manager (notifications, modals)
-│   ├── ui/
-│   │   ├── common.js            # Shared UI utilities (header, theme toggle)
-│   │   ├── library.js           # Library grid/list view
-│   │   ├── p2p-ui.js            # P2P interface (QR, chat, progress)
-│   │   ├── router.js            # SPA routing (History API)
-│   │   ├── snow.js              # Easter egg (falling snow effect)
-│   │   └── viewer.js            # File viewer (PDF, video, audio, text)
-│   └── utils/
-│       ├── errorHandler.js      # Centralized error handling
-│       ├── integrity.js         # File hashing and verification
-│       └── security.js          # Input sanitization
-│
-├── functions/                   # Cloudflare Workers (serverless)
-│   ├── api/
-│   │   ├── list.js              # GET /api/list (list R2 objects)
-│   │   └── upload.js            # POST /api/upload (upload to R2)
-│   └── cdn/
-│       └── [[path]].js          # Dynamic route (proxy R2 files)
-│
-├── scripts/                     # Build and maintenance scripts
-│   ├── add_resource.js          # CLI tool to add local resources
-│   ├── deploy.js                # Deployment automation
-│   ├── update-sw.js             # Service Worker cache versioning
-│   └── upload_to_r2.js          # Bulk upload to R2 bucket
-│
-├── test/                        # Jest unit tests
-│   ├── setup.js                 # Test environment configuration
-│   ├── store.test.js            # State management tests
-│   ├── p2p.test.js              # P2P service tests
-│   ├── p2p_idb.test.js          # P2P IndexedDB integration tests
-│   ├── p2p_transfer_logic.test.js # P2P transfer logic tests
-│   ├── pdf-viewer.test.js       # PDF viewer tests
-│   ├── library.test.js          # Library UI tests
-│   ├── errorHandler.test.js     # Error handling tests
-│   ├── integrity.test.js        # File integrity tests
-│   └── upload-integration.test.js # Upload flow tests
-│
-├── docs/                        # Documentation
-│   └── ARCHITECTURE.md          # This file
-│
-├── index.html                   # Main HTML entry point
-├── 404.html                     # Offline fallback page
-├── package.json                 # NPM dependencies and scripts
-├── package-lock.json            # Dependency lock file
-├── vite.config.js               # Vite bundler configuration
-├── babel.config.js              # Babel transpilation config
-├── jest.config.js               # Jest test configuration
-├── eslint.config.js             # ESLint 9 flat config
-├── wrangler.toml                # Cloudflare Workers configuration
-├── .gitignore                   # Git ignore patterns
-├── .env.example                 # Environment variables template
-├── LICENSE                      # MIT License
-└── README.md                    # Project overview
-```
-
----
-
-## 11. Build and Deployment
-
-### 11.1 Development Workflow
-
-```bash
-# Install dependencies
-npm install
-
-# Start development server (http://localhost:5173)
-npm run dev
-
-# Run linter
-npm run lint
-
-# Run tests
-npm test
-
-# Run tests with coverage
-npm run test:coverage
-```
-
-### 11.2 Production Build
-
-```bash
-# Build optimized bundle
-npm run build
-
-# Preview production build locally
-npm run preview
-```
-
-**Build Output (dist/):**
-```
-dist/
-├── index.html              # HTML with inlined critical CSS
-├── 404.html                # Offline fallback
-├── assets/
-│   ├── app-[hash].js       # Main application bundle
-│   ├── app-[hash].css      # Extracted CSS
-│   └── vendor-[hash].js    # Third-party libraries
-├── fonts/                  # Web fonts
-├── vendor/                 # Vendor assets (PDF.js, PeerJS)
-└── sw.js                   # Service Worker (not hashed)
-```
-
-### 11.3 Deployment (Cloudflare Pages)
-
-**Automatic Deployment:**
-1. Push to GitHub main branch
-2. Cloudflare Pages detects changes
-3. Runs build command: `npm run build`
-4. Deploys dist/ to global CDN
-5. Invalidates edge cache
-
-**Manual Deployment:**
-```bash
-npm run deploy
-# Equivalent to: wrangler pages deploy dist/
-```
-
-**Environment Variables:**
-- `BUCKET` (R2 binding configured in wrangler.toml)
-- `NODE_ENV=production` (set automatically)
-
----
-
-## Conclusion
-
-TechBros Library demonstrates a modern approach to building resilient, offline-capable web applications. By leveraging browser APIs (Service Worker, IndexedDB, WebRTC) and edge computing (Cloudflare Workers), the system achieves high availability and performance without requiring traditional backend infrastructure.
-
-The architecture prioritizes user experience in constrained environments while maintaining extensibility for future enhancements such as end-to-end encryption, multi-peer transfers, and decentralized resource discovery.
-
-**Key Architectural Strengths:**
-
-1. **Resilience:** Offline-first design ensures functionality without network
-2. **Performance:** Client-side rendering and aggressive caching minimize latency
-3. **Scalability:** P2P distribution reduces server bandwidth costs
-4. **Maintainability:** Modular architecture with clear separation of concerns
-5. **Security:** Layered security model with CSP, sanitization, and integrity checks
-
-For implementation details and API documentation, refer to the source code comments and JSDoc annotations throughout the codebase.
+`max_uses` on `invites` lets a single-use and a multi-use model share one schema (see O1).
+
+### 5.4 Contributors and invites (implementation of D2, D10, D11)
+
+Readers never see any of this.
+
+#### 5.4.1 Joining (kind = `new`)
+
+1. The administrator creates a single-use invite for one person and sends the code.
+2. The person redeems it in the app. The server creates a contributor record and a first row in `contributor_tokens`, and returns the token once. The server stores only the SHA-256 hash. The browser stores the token.
+3. Every upload, abort and removal of one's own file carries a token. The server resolves it to a contributor and rejects revoked or unknown tokens.
+
+#### 5.4.2 Recovery and devices (D11)
+
+| Situation | Route | Effect |
+|---|---|---|
+| Contributor gets a new device and the old one still works | **Add device (C).** The signed-in device creates a short-lived, single-use invite (`kind = device`, bound to its own contributor). Entering it on the new device adds a token row. | The old token stays valid. No administrator involvement. |
+| Contributor has lost every device, cleared site data, or a token may have leaked | **Administrator re-link (A).** The administrator creates a single-use invite (`kind = relink`) bound to the existing contributor. | Redeeming it issues a new token and revokes all earlier tokens of that contributor. Files stay attributed to the same contributor. |
+| A single device is lost but others still work | The contributor lists their devices and revokes the lost one. | The remaining devices are unaffected. |
+| Contributor misbehaves | The administrator revokes the contributor. | All tokens stop working. Existing files stay attributable. |
+
+#### 5.4.3 Recovery string (option B, not built)
+
+At redemption the contributor would be shown a second secret, stored on the server as a hash, which later issues a new token without the administrator. It is not built now (D11). Adding it later needs no schema change: it is another way to create a `contributor_tokens` row, plus one hashed secret per contributor. The trade-off to weigh at that time is that it removes the administrator from recovery, but a recovery string that is lost cannot itself be recovered, so route A remains needed.
+
+#### 5.4.4 Code and token strength (PROPOSED, see O12)
+
+The invite code is the gate for uploading, so it must not be guessable like the former 4-digit PIN. Proposed: at least 80 bits of randomness, rate limiting on the redeem endpoint, and delivery as a link with the code in the URL fragment so it is not sent to the server or logged until the app posts it. Tokens are 128-bit random values, stored as a plain SHA-256 hash (a slow password hash is not needed for high-entropy secrets).
+
+#### 5.4.5 Contributor policy (D12 to D15)
+
+| Area | Rule |
+|---|---|
+| Who invites | Only the administrator. Device-link invites are created by a contributor but only add a device for that same contributor and never create a person. |
+| What a contributor may do | Upload; rename or remove their own files. Removal sets `status = removed` and is restorable by the administrator until the bytes are purged from R2. |
+| What a contributor may not do | Remove or edit other people's files, issue invites for other people, or replace the bytes of an existing file (a replacement is a new file ID, invariant I1). |
+| Limits | 5 uploads per UTC day, 500 MB maximum per file (D16), a byte quota per contributor (default 500 MB, with a nullable per-contributor override), and a global ceiling of 8 GB (I7). |
+| Quota accounting | Counts active files plus in-progress uploads. Checked at upload start against the declared size, including that contributor's other in-progress uploads, so parallel uploads cannot each pass. Checked again at completion against the real size read from R2. Only verified sizes count. In-progress uploads with no activity are cleaned up by a rule to be defined (Stage 1). |
+| Invite expiry | 7 days for `new` and `relink`; 10 minutes for `device`. Enforced on the server through `expires_at`. |
+| Interception | Single-use does not prevent a code being redeemed by the wrong person, but makes it detectable: the intended person sees "already used" and is told to inform the administrator. The administrator view shows redemption time per invite. |
+
+Consequence for pinned copies: removal stops new downloads but cannot reach copies already pinned on other devices. The client shows such a file as "removed from library" instead of presenting it as current (see section 5.6).
+
+### 5.5 API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/files?cursor=&kind=&q=` | Paginated list of active public files from D1. Replaces `/api/list`. |
+| `GET /cdn/<id>` | Reads the file. Honours `Range`, returns `ETag` (the file's hash or ID) and answers conditional requests with `304`. Because content under an ID is immutable (I1), `Cache-Control: public, max-age=31536000, immutable` is correct. |
+| `POST /api/redeem` | Exchanges an invite code (any `kind`) for a contributor token. |
+| `POST /api/devices/invite` | A signed-in contributor creates a short-lived device-link invite. |
+| `GET /api/me/devices`, `DELETE /api/me/devices/<id>` | A contributor lists their own device tokens and revokes one. |
+| `POST /api/uploads` (init), `PUT /api/uploads/<id>/parts/<n>`, `POST /api/uploads/<id>/complete`, `DELETE /api/uploads/<id>` | Multipart upload under a contributor token. Completion reads the stored object's real size from R2 and then inserts the `files` row. |
+| `DELETE /api/files/<id>` | Soft removal by the uploader or the administrator. |
+| Administrative endpoints | Create invites (`new`, `relink`), revoke invites and contributors, remove any file, restore. |
+
+The legacy `/api/upload` is removed once the client no longer calls it (see O11).
+
+### 5.6 Pinning and offline (implementation of D6)
+
+- Pinned bytes live in a dedicated cache (for example `techbros-pinned-v1`) that no cleanup routine touches.
+- A `pins` object store in IndexedDB records `id`, `name`, `size`, `sha256`, `pinnedAt` and `lastOpenedAt`, so pinned items can be listed and opened with no network access and no catalogue.
+- At start-up, pins are reconciled with the cache. A pin whose bytes are missing is shown as needing re-download rather than as available.
+- The app requests persistent storage and displays the space pinned files use.
+- With immutable IDs, a pinned copy is always the same bytes as the server copy. A changed file is a new ID, which the app can offer as an update.
+- A pinned file that is no longer in the library (removed, `status = removed`) is shown as "removed from library". Whether it stays openable on that device is not yet decided (see O15).
+- Three levels of offline are stated separately: the app opens, pinned files open, the catalogue is browsable. The target is all three.
+
+### 5.7 P2P (implementation of D5)
+
+The pairing modes implement D5. Remaining reliability and hardening work is:
+
+1. Core transfer completion, cancellation, flow control, dead-peer detection, and large-file chunk streaming are implemented; validate these on real devices and weak networks.
+2. The 80-bit pairing code, Airshare-specific peer-ID prefix, and accept/reject prompt before bytes are stored are implemented.
+3. New transfers are verified before delivery. Move hashing to a streaming or bounded-memory approach; legacy hashless peers remain size-only.
+4. Both online one-scan and offline offer/answer QR flows are implemented. Verify the complete flows between real devices.
+5. Take TURN credentials out of the public bundle (short-lived credentials issued by a Function).
+
+### 5.8 Stages
+
+| Stage | Content | Status |
+|---|---|---|
+| 0. Stabilise | F1, F3, F4, F5, F6 (symptoms), F7, F8, R1, R3, R8, S1 (mostly), upload tokens, tests, toolchain update, and responsive UI work. | Code changes complete; real-device Airshare and real-R2 checks remain. R4-R6 and other hardening items remain open. |
+| 1. Data model and server | D1 schema, new endpoints, invites and contributors, soft removal, enforcement of D16 limits. Serve old objects through an alias until migrated. | Not started. Blocked on O8 to O13 where marked open. |
+| 2. Client migration | Re-key client by file ID, new pin store, migration of existing pins. | Not started |
+| 3. Invite UI and contributor experience | Redeem flow, token handling, recovery flow, own-file management. | Not started |
+| 4. Hardening | Failed-attempt lockout with D1 counters (D19), response headers on Functions, CSP review, dependency triage. | Not started |
+| 5. P2P | Validate completed online/offline QR and transfer paths; bounded-memory hashing; TURN credential handling. | Core paths implemented; device validation and hardening remain. |
+
+Migration of existing objects: for each R2 object, assign an ID, copy the bytes to the new key (R2 has no rename), insert the `files` row, and keep an alias from the legacy filename path to the new ID for a transition period. The client detects legacy pins by URL and re-pins under the new ID. Copying doubles the stored bytes until the legacy objects are deleted. Because R2 bills the average of each day's peak storage, do the copy and the deletion within a day or two, and check the bucket's size first so the peak stays under the ceiling.
+
+## 6. If the project grows (DEFERRED)
+
+Nothing here is to be built now. Each item has the signal that would bring it back.
+
+| Signal | Response |
+|---|---|
+| Functions requests approach the free daily limit | Serve public files directly from R2 through a custom domain, cache the list at the edge, or move to a paid plan. Restricted files stay behind the authorising Function. |
+| R2 storage approaches the free allowance | Per-contributor quotas, deduplication by hash, expiry for temporary files. |
+| People ask to contribute without being invited, or invite handling takes too much of the maintainer's time | Approval queue (`status = pending`), bot check on upload, contributors with `can_invite`. |
+| Takedown request or abuse report | Report mechanism and a moderation view over `status` and `removed_reason`. |
+| Need to browse by course | Populate `unit` and `week`, add collection filters in the UI. |
+| Need for private material | `visibility = restricted` with an authorising read path and normalised cache keys (see 5.2). |
+| Re-link requests become frequent or too slow for contributors | Add the self-service recovery string (option B, section 5.4.3). |
+| Unauthenticated requests burn the Functions daily allowance | Attach a custom domain on a Cloudflare zone and add a WAF rate-limiting rule in front of the Functions (zone required; Free plan allows one rule with a 10 second window), or move the project from Pages to Workers with static assets, where the rate-limit binding is available. |
+| Several institutions or classes | Separate collections with their own contributors and policies. |
+
+## 7. Open decisions
+
+Each has a proposal. A proposal is not a decision.
+
+| ID | Question | Proposal |
+|---|---|---|
+| O1 | Invite codes: single-use per person, or reusable? | **Resolved as D10: single-use, one per person.** |
+| O2 | How does a contributor regain access? | **Resolved as D11: administrator re-link (A) plus several device tokens per contributor (C). Option B documented, not built.** |
+| O3 | Who may issue invites? | **Resolved as D12.** |
+| O4 | What may a contributor do? | **Resolved as D13.** |
+| O5 | Limits per contributor? | **Resolved as D14.** |
+| O6 | Do invite codes expire? | **Resolved as D15.** |
+| O7 | File ID scheme: random, or the content hash? | **Resolved as D17: random ID with a separate `sha256` column.** |
+| O8 | Legal and policy posture: terms, takedown procedure, copyright and personal data in uploaded material, jurisdiction. | Not yet examined. Needs the maintainer's institution's rules on redistributing course material, and legal advice where the stakes require it. |
+| O9 | Public and restricted: one product or two? | Still open. Proposal: one product with access policy per collection (see 5.2). |
+| O10 | What is P2P required to deliver that cloud upload cannot: privacy (the file never reaches a server), avoiding upload data cost, or same-network speed? | **Resolved as D5:** direct device-to-device sharing is needed for both online quick pairing and same-network offline sharing; offline QR remains an explicit option. |
+| O12 | Invite code format and delivery: length, alphabet, link versus typed code, expiry of unredeemed codes (overlaps O6). | At least 80 random bits, base32 shown in groups, delivered as a link with the code in the URL fragment, rate-limited redemption. |
+| O13 | Where the token is stored in the browser: local storage or an HttpOnly cookie? | Not yet argued out. Local storage is simpler but readable by any script on the page if XSS occurs. An HttpOnly cookie cannot be read by script but needs cookie settings and CSRF protection on write endpoints. The choice also interacts with browser storage eviction (section 5.6). |
+| O14 | Default byte quota per contributor, and a global storage ceiling. | **Resolved as D16.** |
+| O15 | Should a pinned file that has been removed from the library stay openable on the device that pinned it? | Not yet argued out. Keeping it openable leaves copies of removed material on devices (relevant to takedowns). Making it unopenable removes the user's offline copy of something they chose to keep. |
+| O16 | How long are removed files kept before purging? | **Resolved as D16: 7 days.** |
+| O17 | How are failed upload attempts limited, given that neither the Workers rate-limit binding nor WAF rules are available on `pages.dev`? | D1 counters per client address, consulted before the comparison and incremented on failure (D19), once the database exists in Stage 1. |
+| O11 | Keep `/api/upload` and `resources.json`, or remove them? | Remove after the client migration, to leave one catalogue and one upload path. |
+
+## 8. Platform facts used in this document
+
+Checked against Cloudflare documentation, pricing pages and tool output on the dates given. Re-check before relying on them.
+
+- R2 free tier: 10 GB storage per month, 1 million Class A operations, 10 million Class B operations. Egress is free.
+- R2 storage is billed as the average of each day's peak storage over a 30-day period, and billable usage is rounded up to the next whole unit. Beyond the free tier, standard storage costs $0.015 per GB-month. Free operations include `DeleteObject` and `AbortMultipartUpload`. `ListObjects`, `CreateMultipartUpload`, `UploadPart` and `CompleteMultipartUpload` are Class A operations (so each call to `/api/list` and each uploaded part counts toward the 1 million monthly allowance).
+- Pages Functions requests count against the Workers free allowance of 100,000 requests per day. Static asset requests are free and unlimited.
+- By default, when the daily Functions limit is reached, Functions are bypassed and requests fall through to static assets. For `/cdn/*` and `/api/*` this means downloads and uploads stop until the limit resets.
+- Wrangler rejects a `ratelimits` block in a Pages project: "Configuration file for Pages projects does not support ratelimits" (observed with wrangler 4.162.0 on 29 November 2026).
+- Cloudflare WAF rate-limiting rules belong to a zone. On the Free plan, per the documentation read on 29 November 2026, one rule is allowed with a 10 second counting period. Wrangler has no command for them, to the best of my knowledge.
+- Wrangler 4.162.0 declares `engines.node >=22.12.0` (`npm view`, 29 November 2026).
+
+Not checked in this session, and stated from prior knowledge: `_headers` rules apply to static assets and not to responses produced by Functions (sections 3.3 and S4 rely on this). Confirm against the Pages headers documentation, or test with `curl -I https://techbros.pages.dev/cdn/<name>`, before acting on it.
+
+## 9. Change log
+
+| Date | Change |
+|---|---|
+| 15 December 2026 | PDF.js upgraded; Airshare redesigned around online QR-first pairing with a typed-code fallback and a separate two-way offline QR flow; temporary device names, chat/file-sharing UI and transfer acceptance; image-gallery navigation and recent-history clearing; mobile and desktop responsive refinements, including viewer and connected-chat viewport fit. Last verified locally at 320px, 390px, and desktop width; live peer-to-peer validation remains pending. |
+| 29 November 2026 | Pinning rebuilt (dedicated cache, metadata, reconciliation, persistent storage); `/cdn` range, conditional and HEAD support with response hardening; service worker range handling; metadata fixes (titles, dates, categories, case-insensitive types, paging, no silent overwrite); delivery confirmation, real cancel, flow control, dead-peer detection and truthful UI in P2P; receive-race fix; signed per-upload tokens (D18); optional rate-limit hook; Jest split into browser and server projects with end-to-end upload, `/cdn` and token tests; wrangler 4.162 and Node 22.12 (D20). The `ratelimits` binding was tried and rejected by wrangler for Pages projects (D19). |
+| 13 November 2026 | Patch `stage0a`: shared upload authentication helper that refuses uploads when `UPLOAD_SECRET` is unset (removes the `1234` default) and compares in constant time; error details no longer returned from upload functions; `db.getFileChunkStream` rewritten as a real streaming generator and the receive path made pull-based with a missing-chunk check (F1); chat bubble ordering fix (F3); inline click handlers replaced (F7); regression tests `db_stream` and `upload_auth` added. |

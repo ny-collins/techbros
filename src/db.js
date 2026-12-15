@@ -1,13 +1,9 @@
-/* === CONSTANTS === */
-
 const DB_NAME = 'techbros-transfer-db';
 const DB_VERSION = 1;
 const STORE_NAME = 'file-chunks';
 
 export const db = {
     _connection: null,
-
-    /* === CONNECTION === */
 
     async open() {
         if (this._connection) return this._connection;
@@ -49,8 +45,6 @@ export const db = {
         }
     },
 
-    /* === OPERATIONS === */
-
     async countChunks(fileName) {
         const database = await this.open();
         return new Promise((resolve, reject) => {
@@ -59,6 +53,16 @@ export const db = {
             const index = store.index('file');
             const request = index.count(IDBKeyRange.only(fileName));
             request.onsuccess = () => resolve(request.result);
+            request.onerror = (e) => reject(e.target.error);
+        });
+    },
+
+    async getChunkIndices(fileName) {
+        const database = await this.open();
+        return new Promise((resolve, reject) => {
+            const tx = database.transaction([STORE_NAME], 'readonly');
+            const request = tx.objectStore(STORE_NAME).index('file').getAll(IDBKeyRange.only(fileName));
+            request.onsuccess = () => resolve(request.result.map(row => row.index).sort((a, b) => a - b));
             request.onerror = (e) => reject(e.target.error);
         });
     },
@@ -90,38 +94,38 @@ export const db = {
         });
     },
 
-    async *getFileChunkStream(fileName, batchSize = 10) {
+    async *getFileChunkStream(fileName, batchSize = 10, expectedChunks = null) {
         const database = await this.open();
-        const tx = database.transaction([STORE_NAME], 'readonly');
-        const store = tx.objectStore(STORE_NAME);
-        const index = store.index('file');
-        
-        let currentIndex = 0;
-        let batch = [];
-        
-        return new Promise((resolve, reject) => {
-            const keyRange = IDBKeyRange.only(fileName);
-            const request = index.openCursor(keyRange);
-            
-            const results = [];
-            request.onsuccess = (event) => {
-                const cursor = event.target.result;
-                if (cursor) {
-                    results.push({ index: cursor.value.index, data: cursor.value.data });
-                    cursor.continue();
-                } else {
-                    const sorted = results.sort((a, b) => a.index - b.index);
-                    resolve(this._createChunkIterator(sorted, batchSize));
-                }
-            };
-            request.onerror = (e) => reject(e.target.error);
-        });
-    },
+        let next = 0;
 
-    async *_createChunkIterator(sortedChunks, batchSize) {
-        for (let i = 0; i < sortedChunks.length; i += batchSize) {
-            const batch = sortedChunks.slice(i, i + batchSize).map(item => item.data);
-            yield batch;
+        while (expectedChunks === null || next < expectedChunks) {
+            const wanted = expectedChunks === null
+                ? batchSize
+                : Math.min(batchSize, expectedChunks - next);
+            const range = IDBKeyRange.bound([fileName, next], [fileName, next + wanted - 1]);
+
+            const rows = await new Promise((resolve, reject) => {
+                const tx = database.transaction([STORE_NAME], 'readonly');
+                const request = tx.objectStore(STORE_NAME).getAll(range);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = (e) => reject(e.target.error);
+            });
+
+            for (let i = 0; i < rows.length; i++) {
+                if (rows[i].index !== next + i) {
+                    throw new Error(`Missing chunk ${next + i} for ${fileName}`);
+                }
+            }
+
+            if (expectedChunks !== null && rows.length !== wanted) {
+                throw new Error(`Missing chunk ${next + rows.length} for ${fileName}`);
+            }
+            if (rows.length === 0) return;
+
+            yield rows.map(row => row.data);
+
+            if (expectedChunks === null && rows.length < wanted) return;
+            next += rows.length;
         }
     },
 

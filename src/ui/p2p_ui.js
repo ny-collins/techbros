@@ -19,12 +19,31 @@ export const p2pUI = {
         btnConnect: document.getElementById('btn-connect'),
         btnDisconnect: document.getElementById('btn-disconnect'),
         btnScan: document.getElementById('btn-scan-qr'),
+        btnScanOffline: document.getElementById('btn-scan-offline-qr'),
         btnCopyPin: document.getElementById('btn-copy-pin'),
 
         pinDisplay: document.getElementById('my-pin-display'),
+        hostOnlineQrDisplay: document.getElementById('host-online-qr-display'),
         hostQrDisplay: document.getElementById('host-qr-display'),
+        hostCodeDetails: document.getElementById('host-code-details'),
+        hostConnectionInstruction: document.getElementById('host-connection-instruction'),
+        btnScanHost: document.getElementById('btn-scan-host-qr'),
+        joinQrInstruction: document.getElementById('join-qr-instruction'),
+        joinQrDisplay: document.getElementById('join-qr-display'),
+        sessionName: document.getElementById('airshare-session-name'),
+        localName: document.getElementById('airshare-local-name'),
         statusText: document.getElementById('dashboard-status-text'),
+        dashboardPeerName: document.getElementById('dashboard-peer-name'),
+        dashboardPeerAvatar: document.getElementById('dashboard-peer-avatar'),
+        dashboardLocalName: document.getElementById('dashboard-local-name'),
+        scannerOverlay: document.getElementById('qr-scanner-overlay'),
+        scannerEyebrow: document.getElementById('qr-scanner-eyebrow'),
+        scannerTitle: document.getElementById('qr-scanner-title'),
+        scannerInstructions: document.getElementById('qr-scanner-instructions'),
+        scannerReader: document.getElementById('qr-reader'),
+        btnCloseScanner: document.getElementById('btn-close-qr-scanner'),
         remotePinInput: document.getElementById('remote-pin'),
+        joinCodeDetails: document.getElementById('join-code-details'),
         manualSwitchHost: document.getElementById('manual-mode-switch-host'),
 
         transferFeed: document.getElementById('transfer-feed'),
@@ -35,10 +54,12 @@ export const p2pUI = {
     },
 
     scanner: null,
+    scannerRequestId: 0,
+    scannerTrigger: null,
+    scannerEscapeHandler: null,
     currentRole: null,
     activeTransfers: new Set(),
-
-    /* === INITIALIZATION === */
+    connectionQrCode: null,
 
     init() {
         this._bindRoleSelection();
@@ -52,15 +73,23 @@ export const p2pUI = {
 
     _bindCopyPin() {
         if (this.elements.btnCopyPin) {
-            this.elements.btnCopyPin.addEventListener('click', () => {
+            this.elements.btnCopyPin.addEventListener('click', async () => {
                 const pin = this.elements.pinDisplay.textContent;
-                navigator.clipboard.writeText(pin).then(() => {
-                    common.showToast('PIN copied to clipboard', 'success');
-                    this.elements.btnCopyPin.innerHTML = '<i class="ph ph-check"></i>';
+                try {
+                    if (!navigator.clipboard?.writeText) {
+                        throw new Error('Clipboard access is unavailable in this browser');
+                    }
+                    await navigator.clipboard.writeText(pin);
+                    common.showToast('Airshare code copied to clipboard', 'success');
+                    this.elements.btnCopyPin.innerHTML = '<i class="ph ph-check" aria-hidden="true"></i><span>Copied</span>';
+                    this.elements.btnCopyPin.setAttribute('aria-label', 'Airshare code copied');
                     setTimeout(() => {
-                        this.elements.btnCopyPin.innerHTML = '<i class="ph ph-copy"></i>';
+                        this.elements.btnCopyPin.innerHTML = '<i class="ph ph-copy" aria-hidden="true"></i><span>Copy code</span>';
+                        this.elements.btnCopyPin.setAttribute('aria-label', 'Copy Airshare code');
                     }, 2000);
-                });
+                } catch (error) {
+                    common.showToast(error.message || 'Could not copy Airshare code', 'error');
+                }
             });
         }
     },
@@ -100,49 +129,70 @@ export const p2pUI = {
         return this.activeTransfers.size > 0;
     },
     
-    /* === CLEANUP === */
-    
     cleanup() {
-        if (this.scanner) {
-            this.scanner.clear().catch(error => console.warn("Failed to clear scanner", error));
-            this.scanner = null;
+        this._closeManualScanner();
+        if (this.scannerEscapeHandler) {
+            document.removeEventListener('keydown', this.scannerEscapeHandler);
+            this.scannerEscapeHandler = null;
         }
+
+        p2p.rejectPendingIncomingTransfers('Airshare view closed');
         
         this.activeTransfers.clear();
         
         if (typeof p2p !== 'undefined' && p2p) {
             p2p.removeEventListener('ready', this._boundHandlers?.onReady);
             p2p.removeEventListener('connected', this._boundHandlers?.onConnected);
+            p2p.removeEventListener('peer-info', this._boundHandlers?.onPeerInfo);
             p2p.removeEventListener('disconnected', this._boundHandlers?.onDisconnected);
             p2p.removeEventListener('error', this._boundHandlers?.onError);
             p2p.removeEventListener('signal-generated', this._boundHandlers?.onSignalGenerated);
             p2p.removeEventListener('transfer-start', this._boundHandlers?.onTransferStart);
+            p2p.removeEventListener('transfer-request', this._boundHandlers?.onTransferRequest);
+            p2p.removeEventListener('transfer-declined', this._boundHandlers?.onTransferDeclined);
             p2p.removeEventListener('send-progress', this._boundHandlers?.onSendProgress);
             p2p.removeEventListener('receive-progress', this._boundHandlers?.onReceiveProgress);
             p2p.removeEventListener('send-complete', this._boundHandlers?.onSendComplete);
             p2p.removeEventListener('file-received', this._boundHandlers?.onFileReceived);
             p2p.removeEventListener('chat', this._boundHandlers?.onChat);
+            p2p.removeEventListener('send-awaiting', this._boundHandlers?.onSendAwaiting);
+            p2p.removeEventListener('send-failed', this._boundHandlers?.onSendFailed);
+            p2p.removeEventListener('transfer-cancelled', this._boundHandlers?.onCancelled);
+            p2p.removeEventListener('reconnecting', this._boundHandlers?.onReconnecting);
         }
         
         this._boundHandlers = null;
     },
 
-    /* === ROLE SELECTION === */
-
     _bindRoleSelection() {
         if (this.elements.btnHost) {
             this.elements.btnHost.addEventListener('click', async () => {
                 this.currentRole = 'host';
+                p2p.beginSession();
+                this._renderLocalDeviceName();
+                this._resetOnlineConnectionQr();
                 this._showPanel('host');
-                await p2p.init();
+                try {
+                    await p2p.init();
+                } catch (error) {
+                    this._resetHandshake();
+                    common.showToast(error.message || 'Could not start Airshare', 'error');
+                }
             });
         }
 
         if (this.elements.btnJoin) {
             this.elements.btnJoin.addEventListener('click', async () => {
                 this.currentRole = 'guest';
+                p2p.beginSession();
+                this._renderLocalDeviceName();
                 this._showPanel('join');
-                await p2p.init();
+                try {
+                    await p2p.init();
+                } catch (error) {
+                    this._resetHandshake();
+                    common.showToast(error.message || 'Could not start Airshare', 'error');
+                }
             });
         }
 
@@ -150,6 +200,8 @@ export const p2pUI = {
             btn.addEventListener('click', () => {
                 this._resetHandshake();
                 p2p.destroy();
+                p2p.endSession();
+                this._renderLocalDeviceName();
             });
         });
     },
@@ -166,10 +218,7 @@ export const p2pUI = {
     },
 
     _resetHandshake() {
-        if (this.scanner) {
-            this.scanner.clear().catch(error => console.warn("Failed to clear scanner", error));
-            this.scanner = null;
-        }
+        this._closeManualScanner();
 
         this.elements.roleSelection.style.display = 'grid';
         this.elements.hostPanel.classList.add('hidden');
@@ -178,66 +227,276 @@ export const p2pUI = {
         this.elements.dashboardView.classList.add('hidden');
 
         if (this.elements.hostQrDisplay) this.elements.hostQrDisplay.classList.add('hidden');
+        if (this.elements.joinQrDisplay) this.elements.joinQrDisplay.classList.add('hidden');
+        if (this.elements.joinQrInstruction) {
+            this.elements.joinQrInstruction.classList.add('hidden');
+            this.elements.joinQrInstruction.textContent = '';
+        }
+        if (this.elements.btnScanHost) this.elements.btnScanHost.classList.add('hidden');
         if (this.elements.manualSwitchHost) this.elements.manualSwitchHost.checked = false;
+        if (this.elements.hostOnlineQrDisplay) this.elements.hostOnlineQrDisplay.classList.remove('hidden');
+        if (this.elements.hostCodeDetails) {
+            this.elements.hostCodeDetails.classList.remove('hidden');
+            this.elements.hostCodeDetails.open = false;
+        }
+        if (this.elements.joinCodeDetails) this.elements.joinCodeDetails.open = false;
+        this._resetOnlineConnectionQr();
+        if (this.elements.hostConnectionInstruction) {
+            this.elements.hostConnectionInstruction.textContent = 'Show this QR to the other device to connect';
+        }
+        if (this.elements.pinDisplay) this.elements.pinDisplay.textContent = '....';
+        if (this.elements.btnCopyPin) this.elements.btnCopyPin.disabled = true;
         if (this.elements.remotePinInput) this.elements.remotePinInput.value = '';
+        if (this.elements.btnConnect) {
+            this.elements.btnConnect.disabled = false;
+            this.elements.btnConnect.textContent = 'Connect with code';
+        }
 
         this.elements.transferFeed.innerHTML = '<div class="system-message">Connection established. You can now share files.</div>';
     },
 
-    /* === CONNECTION LOGIC === */
+    _renderLocalDeviceName() {
+        const name = p2p.deviceName || '';
+        if (this.elements.localName) this.elements.localName.textContent = name;
+        if (this.elements.sessionName) this.elements.sessionName.classList.toggle('hidden', !name);
+    },
+
+    _renderDashboardPeerName(name) {
+        const peerName = name || 'Connected peer';
+        if (this.elements.dashboardPeerName) this.elements.dashboardPeerName.textContent = peerName;
+        if (this.elements.dashboardPeerAvatar) {
+            this.elements.dashboardPeerAvatar.textContent = peerName
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map(part => part[0].toUpperCase())
+                .join('');
+        }
+    },
 
     _bindConnectionLogic() {
         if (this.elements.manualSwitchHost) {
             this.elements.manualSwitchHost.addEventListener('change', async (e) => {
                 const isManual = e.target.checked;
-                if (isManual) {
-                    this.elements.hostQrDisplay.classList.remove('hidden');
-                    await p2p.initManual(true);
-                } else {
-                    this.elements.hostQrDisplay.classList.add('hidden');
-                    await p2p.init();
+                try {
+                    if (isManual) {
+                        this.currentRole = 'host';
+                        this.elements.hostQrDisplay.classList.remove('hidden');
+                        this.elements.btnScanHost.classList.remove('hidden');
+                        this.elements.hostOnlineQrDisplay.classList.add('hidden');
+                        this.elements.hostCodeDetails.classList.add('hidden');
+                        this.elements.hostConnectionInstruction.textContent =
+                            "Show this offline offer QR, then scan the other device's response QR.";
+                        await p2p.initManual(true);
+                    } else {
+                        this.elements.hostQrDisplay.classList.add('hidden');
+                        this.elements.btnScanHost.classList.add('hidden');
+                        this.elements.hostOnlineQrDisplay.classList.remove('hidden');
+                        this.elements.hostCodeDetails.classList.remove('hidden');
+                        this.elements.hostConnectionInstruction.textContent = 'Show this QR to the other device to connect';
+                        this._resetOnlineConnectionQr();
+                        await p2p.init();
+                    }
+                } catch (error) {
+                    common.showToast(error.message || 'Could not start Airshare connection', 'error');
                 }
             });
         }
 
         if (this.elements.btnConnect) {
             this.elements.btnConnect.addEventListener('click', () => {
-                const pin = this.elements.remotePinInput.value;
-                if (security.isValidPIN(pin)) {
-                    this.elements.btnConnect.textContent = 'Connecting...';
-                    p2p.connect(pin);
-                } else {
-                    common.showToast('Please enter a valid 4-digit PIN', 'warning');
-                }
+                const pairingCode = this.elements.remotePinInput.value;
+                this._connectWithCode(pairingCode);
             });
         }
 
         if (this.elements.btnScan) {
-            this.elements.btnScan.addEventListener('click', () => {
-                const readerElem = document.getElementById('qr-reader');
-                readerElem.classList.remove('hidden');
-
-                if (this.scanner) this.scanner.clear();
-                this.scanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: 250 });
-
-                this.scanner.render((decodedText) => {
-                    p2p.processManualSignal(decodedText);
-                    this.scanner.clear();
-                    readerElem.classList.add('hidden');
-                    common.showToast('Signal Scanned! Connecting...', 'success');
-                }, console.warn);
-            });
+            this.elements.btnScan.addEventListener('click', () => this._startScanner('online'));
+        }
+        if (this.elements.btnScanOffline) {
+            this.elements.btnScanOffline.addEventListener('click', () => this._startScanner('manual', 'guest'));
+        }
+        if (this.elements.btnScanHost) {
+            this.elements.btnScanHost.addEventListener('click', () => this._startScanner('manual', 'host'));
         }
     },
 
-    /* === DASHBOARD === */
+    _resetOnlineConnectionQr() {
+        const display = this.elements.hostOnlineQrDisplay;
+        if (!display) return;
+        this.connectionQrCode = null;
+        display.replaceChildren();
+        const placeholder = document.createElement('span');
+        placeholder.className = 'qr-code-placeholder';
+        const icon = document.createElement('i');
+        icon.className = 'ph ph-spinner-gap';
+        icon.setAttribute('aria-hidden', 'true');
+        placeholder.append(icon, document.createTextNode(' Creating your connection QR...'));
+        display.appendChild(placeholder);
+    },
+
+    _renderOnlineConnectionQr(code) {
+        const display = this.elements.hostOnlineQrDisplay;
+        if (!display) return;
+        this.connectionQrCode = code;
+        display.classList.remove('hidden');
+        display.replaceChildren();
+        QRCode.toCanvas(code, { errorCorrectionLevel: 'M', width: 260, margin: 2 }, (error, canvas) => {
+            if (this.connectionQrCode !== code) return;
+            if (error) {
+                console.error('[Airshare] Could not generate connection QR:', error);
+                common.showToast('Could not generate Airshare connection QR', 'error');
+                return;
+            }
+            canvas.setAttribute('role', 'img');
+            canvas.setAttribute('aria-label', 'Scan this QR code to connect to this device');
+            canvas.style.height = 'auto';
+            display.replaceChildren(canvas);
+        });
+    },
+
+    _connectWithCode(code) {
+        const pairingCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
+        if (!security.isValidPairingCode(pairingCode)) {
+            common.showToast('Enter or scan a valid 16-character Airshare code', 'warning');
+            return false;
+        }
+
+        if (this.elements.remotePinInput) this.elements.remotePinInput.value = pairingCode;
+        if (this.elements.btnConnect) {
+            this.elements.btnConnect.textContent = 'Connecting...';
+            this.elements.btnConnect.disabled = true;
+        }
+        p2p.connect(pairingCode);
+        return true;
+    },
+
+    async _startManualScanner(role) {
+        return this._startScanner('manual', role);
+    },
+
+    async _startScanner(mode, role = 'guest') {
+        const { scannerOverlay, scannerInstructions, scannerReader } = this.elements;
+        if (!scannerOverlay || !scannerReader) return;
+
+        try {
+            await this._closeManualScanner();
+            const requestId = ++this.scannerRequestId;
+            this.scannerTrigger = document.activeElement;
+            this.currentRole = mode === 'manual' ? role : 'guest';
+            if (this.elements.scannerEyebrow) this.elements.scannerEyebrow.textContent = mode === 'manual'
+                ? 'Offline connection'
+                : 'Quick connect';
+            if (this.elements.scannerTitle) this.elements.scannerTitle.textContent = mode === 'manual'
+                ? 'Scan offline QR'
+                : 'Scan to connect';
+            scannerInstructions.textContent = mode === 'manual'
+                ? role === 'guest'
+                    ? "Scan the other device's offline offer QR. Then show your response QR so it can be scanned to finish pairing."
+                    : "Scan the other device's response QR to finish offline pairing."
+                : 'Scan the connection QR shown on the other device. Internet is used to establish the connection.';
+            scannerOverlay.classList.remove('hidden');
+            this.elements.btnCloseScanner?.focus();
+
+            if (mode === 'manual' && role === 'guest') {
+                await p2p.initManual(false);
+            }
+
+            if (requestId !== this.scannerRequestId) return;
+
+            scannerReader.replaceChildren();
+            this.scanner = new Html5QrcodeScanner(scannerReader.id, {
+                fps: 10,
+                qrbox: 250,
+                rememberLastUsedCamera: false
+            });
+            this.scanner.render(async decodedText => {
+                if (requestId !== this.scannerRequestId) return;
+                await this._closeManualScanner();
+
+                if (mode !== 'manual') {
+                    this._connectWithCode(decodedText);
+                    return;
+                }
+
+                try {
+                    if (await p2p.processManualSignal(decodedText)) {
+                        const message = role === 'guest'
+                            ? 'Offline offer scanned. Preparing your response QR...'
+                            : 'Offline response scanned. Finishing the connection...';
+                        common.showToast(message, 'info');
+                    }
+                } catch (error) {
+                    common.showToast(error.message || 'Could not process Airshare signal', 'error');
+                }
+            }, () => {});
+        } catch (error) {
+            await this._closeManualScanner();
+            common.showToast(error.message || 'Could not start QR scanner', 'error');
+        }
+    },
+
+    async _closeManualScanner() {
+        this.scannerRequestId++;
+        const scanner = this.scanner;
+        this.scanner = null;
+        this.elements.scannerOverlay?.classList.add('hidden');
+        if (scanner) {
+            try {
+                await scanner.clear();
+            } catch (error) {
+                console.warn('[Airshare] Could not stop QR scanner:', error);
+            }
+        }
+        this.elements.scannerReader?.replaceChildren();
+        if (this.scannerTrigger?.isConnected && !this.scannerTrigger.closest('.hidden')) {
+            this.scannerTrigger.focus();
+        }
+        this.scannerTrigger = null;
+    },
 
     _bindDashboard() {
+        if (this.elements.btnCloseScanner) {
+            this.elements.btnCloseScanner.addEventListener('click', () => this._closeManualScanner());
+        }
+        if (this.elements.scannerOverlay) {
+            this.elements.scannerOverlay.addEventListener('click', (event) => {
+                if (event.target === this.elements.scannerOverlay) this._closeManualScanner();
+            });
+        }
+        this.scannerEscapeHandler = (event) => {
+            if (this.elements.scannerOverlay?.classList.contains('hidden')) return;
+            if (event.key === 'Escape') {
+                this._closeManualScanner();
+                return;
+            }
+            if (event.key === 'Tab') {
+                const focusable = [...this.elements.scannerOverlay.querySelectorAll(
+                    'button:not(:disabled), select:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
+                )].filter(element => element.getClientRects().length > 0);
+                if (!focusable.length) {
+                    event.preventDefault();
+                    this.elements.btnCloseScanner?.focus();
+                } else if (event.shiftKey && document.activeElement === focusable[0]) {
+                    event.preventDefault();
+                    focusable[focusable.length - 1].focus();
+                } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+                    event.preventDefault();
+                    focusable[0].focus();
+                }
+            }
+        };
+        document.addEventListener('keydown', this.scannerEscapeHandler);
+
         if (this.elements.btnDisconnect) {
             this.elements.btnDisconnect.addEventListener('click', () => {
                 const doDisconnect = () => {
+                    this._userDisconnect = true;
+                    setTimeout(() => { this._userDisconnect = false; }, 1000);
                     p2p.destroy();
                     this._resetHandshake();
+                    p2p.endSession();
+                    this._renderLocalDeviceName();
                     this.activeTransfers.clear();
                     common.showToast('Disconnected', 'info');
                 };
@@ -288,36 +547,70 @@ export const p2pUI = {
         p2p.sendFile(file);
     },
 
-    /* === EVENT LISTENERS === */
-
     _bindP2PEvents() {
         this._boundHandlers = {
             onReady: (e) => {
                 if (this.elements.pinDisplay) this.elements.pinDisplay.textContent = e.detail.id;
+                if (this.elements.btnCopyPin) this.elements.btnCopyPin.disabled = false;
+                if (this.currentRole === 'host' && !this.elements.manualSwitchHost?.checked) {
+                    this._renderOnlineConnectionQr(e.detail.id);
+                }
             },
             onConnected: (e) => {
                 this.elements.handshakeView.classList.add('hidden');
                 this.elements.dashboardView.classList.remove('hidden');
 
-                if(this.elements.btnConnect) this.elements.btnConnect.textContent = 'Connect';
+                if (this.elements.btnConnect) {
+                    this.elements.btnConnect.textContent = 'Connect with code';
+                    this.elements.btnConnect.disabled = false;
+                }
 
-                const peerId = e.detail.peer || 'Unknown';
-                if (this.elements.statusText) this.elements.statusText.textContent = `Connected to ${peerId}`;
+                this._renderLocalDeviceName();
+                this._renderDashboardPeerName(p2p.remoteName || e.detail.peer);
+                if (this.elements.dashboardLocalName) {
+                    this.elements.dashboardLocalName.textContent = p2p.deviceName
+                        ? `You · ${p2p.deviceName}`
+                        : '';
+                }
+                if (this.elements.statusText) this.elements.statusText.textContent = 'Connected';
                 common.showToast('Connected!', 'success');
             },
+            onPeerInfo: (e) => this._renderDashboardPeerName(e.detail.name),
             onSignalGenerated: (e) => {
-                QRCode.toCanvas(e.detail, { errorCorrectionLevel: 'L' }, (err, canvas) => {
-                    if (!err && this.elements.hostQrDisplay) {
-                        this.elements.hostQrDisplay.innerHTML = '';
-                        this.elements.hostQrDisplay.appendChild(canvas);
+                const display = this.currentRole === 'host'
+                    ? this.elements.hostQrDisplay
+                    : this.elements.joinQrDisplay;
+                if (!display) return;
+                if (this.currentRole === 'guest' && this.elements.joinQrInstruction) {
+                    this.elements.joinQrInstruction.textContent =
+                        'Show this response QR on the other device and scan it there to finish connecting.';
+                    this.elements.joinQrInstruction.classList.remove('hidden');
+                }
+                display.classList.remove('hidden');
+                display.replaceChildren();
+                QRCode.toCanvas(e.detail, { errorCorrectionLevel: 'L' }, (error, canvas) => {
+                    if (error) {
+                        console.error('[Airshare] Could not generate signal QR:', error);
+                        common.showToast('Could not generate Airshare QR code', 'error');
+                        return;
                     }
+                    canvas.style.height = 'auto';
+                    display.replaceChildren(canvas);
                 });
             },
             onError: (e) => {
                 common.showToast(e.detail.message || 'Connection Error', 'error');
-                if(this.elements.btnConnect) this.elements.btnConnect.textContent = 'Connect';
+                if (this.elements.btnConnect) {
+                    this.elements.btnConnect.textContent = 'Connect with code';
+                    this.elements.btnConnect.disabled = false;
+                }
             },
             onChat: (e) => this._renderChatBubble(e.detail),
+            onTransferRequest: (e) => this._renderIncomingRequest(e.detail),
+            onTransferDeclined: (e) => {
+                this.activeTransfers.delete(e.detail.transferId);
+                this._declineBubble(e.detail);
+            },
             onTransferStart: (e) => {
                 this.activeTransfers.add(e.detail.transferId);
                 this._addBubble(e.detail);
@@ -328,37 +621,65 @@ export const p2pUI = {
                 this.activeTransfers.delete(e.detail.transferId);
                 this._completeBubble(e.detail, 'received');
             },
-            onFileSaved: (e) => {
-                this.activeTransfers.delete(e.detail.transferId);
-            },
             onSendComplete: (e) => {
                 this.activeTransfers.delete(e.detail.transferId);
                 this._completeBubble(e.detail, 'sent');
+            },
+            onSendAwaiting: (e) => {
+                this._setBubbleStatus(e.detail.transferId, 'Waiting for receiver...');
+            },
+            onSendFailed: (e) => {
+                this.activeTransfers.delete(e.detail.transferId);
+                this._failBubble(e.detail.transferId, e.detail.message);
+            },
+            onCancelled: (e) => {
+                this.activeTransfers.delete(e.detail.transferId);
+                this._cancelBubble(e.detail.transferId, e.detail.byPeer);
+            },
+            onDisconnected: () => {
+                if (this._userDisconnect) return;
+                if (this.elements.dashboardView.classList.contains('hidden')) return;
+
+                if (this.elements.statusText) this.elements.statusText.textContent = 'Disconnected';
+                common.showToast('Connection lost', 'warning');
+
+                [...this.activeTransfers].forEach(id => this._failBubble(id, 'Connection lost'));
+                this.activeTransfers.clear();
+            },
+            onReconnecting: (e) => {
+                if (this.elements.statusText) {
+                    this.elements.statusText.textContent = `Reconnecting (${e.detail.attempt}/${e.detail.maxAttempts})...`;
+                }
             }
         };
 
         p2p.addEventListener('ready', this._boundHandlers.onReady);
         p2p.addEventListener('connected', this._boundHandlers.onConnected);
+        p2p.addEventListener('peer-info', this._boundHandlers.onPeerInfo);
         p2p.addEventListener('signal-generated', this._boundHandlers.onSignalGenerated);
         p2p.addEventListener('error', this._boundHandlers.onError);
         p2p.addEventListener('chat', this._boundHandlers.onChat);
+        p2p.addEventListener('transfer-request', this._boundHandlers.onTransferRequest);
+        p2p.addEventListener('transfer-declined', this._boundHandlers.onTransferDeclined);
         p2p.addEventListener('transfer-start', this._boundHandlers.onTransferStart);
         p2p.addEventListener('send-progress', this._boundHandlers.onSendProgress);
         p2p.addEventListener('receive-progress', this._boundHandlers.onReceiveProgress);
         p2p.addEventListener('file-received', this._boundHandlers.onFileReceived);
-        p2p.addEventListener('file-saved', this._boundHandlers.onFileSaved);
         p2p.addEventListener('send-complete', this._boundHandlers.onSendComplete);
+        p2p.addEventListener('send-awaiting', this._boundHandlers.onSendAwaiting);
+        p2p.addEventListener('send-failed', this._boundHandlers.onSendFailed);
+        p2p.addEventListener('transfer-cancelled', this._boundHandlers.onCancelled);
+        p2p.addEventListener('disconnected', this._boundHandlers.onDisconnected);
+        p2p.addEventListener('reconnecting', this._boundHandlers.onReconnecting);
     },
-
-    /* === UI COMPONENTS === */
 
     _renderChatBubble(data) {
         const bubble = document.createElement('div');
         bubble.className = `chat-bubble ${data.isOutgoing ? 'outgoing' : 'incoming'}`;
-            bubble.setAttribute('role', 'log');
-            bubble.setAttribute('aria-live', 'polite');
-            bubble.setAttribute('aria-label', `${data.isOutgoing ? 'Sent' : 'Received'} message at ${time}`);
         const time = new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        bubble.setAttribute('role', 'log');
+        bubble.setAttribute('aria-live', 'polite');
+        bubble.setAttribute('aria-label', `${data.isOutgoing ? 'Sent' : 'Received'} message at ${time}`);
 
         bubble.innerHTML = `
             <div class="bubble-text">${security.sanitizeText(data.text)}</div>
@@ -370,7 +691,75 @@ export const p2pUI = {
     },
 
     _addBubble(data) {
+        const existing = document.getElementById(`transfer-${data.transferId}`);
+        if (existing && existing.dataset.state) existing.remove();
         this._getOrCreateBubble(data.transferId, data.name, data.isOutgoing);
+    },
+
+    _renderIncomingRequest(data) {
+        const existing = document.getElementById(`transfer-${data.transferId}`);
+        if (existing?.dataset.state) existing.remove();
+
+        this.activeTransfers.add(data.transferId);
+        const bubble = this._getOrCreateBubble(data.transferId, data.name, false);
+        bubble.dataset.state = 'approval';
+        const status = bubble.querySelector('.status');
+        const sizeSpan = bubble.querySelector('.file-size');
+        const actionArea = bubble.querySelector('.action-area');
+        if (status) {
+            status.classList.remove('pulse');
+            status.textContent = 'Incoming file - awaiting your approval';
+        }
+        if (sizeSpan) {
+            sizeSpan.style.display = 'inline';
+            sizeSpan.textContent = ` • ${common.formatBytes(data.size)}`;
+        }
+        if (actionArea) {
+            actionArea.replaceChildren();
+            actionArea.style.display = 'flex';
+            actionArea.style.gap = '8px';
+
+            const acceptButton = document.createElement('button');
+            acceptButton.type = 'button';
+            acceptButton.className = 'btn primary small';
+            acceptButton.textContent = 'Accept';
+            const rejectButton = document.createElement('button');
+            rejectButton.type = 'button';
+            rejectButton.className = 'btn secondary small';
+            rejectButton.textContent = 'Decline';
+
+            acceptButton.addEventListener('click', () => {
+                acceptButton.disabled = true;
+                rejectButton.disabled = true;
+                if (status) status.textContent = 'Accepted. Preparing transfer...';
+                if (!p2p.acceptTransfer(data.transferId)) {
+                    this._declineBubble({ transferId: data.transferId, expired: true });
+                }
+            });
+            rejectButton.addEventListener('click', () => p2p.rejectTransfer(data.transferId));
+            actionArea.append(acceptButton, rejectButton);
+        }
+    },
+
+    _declineBubble(detail) {
+        const bubble = document.getElementById(`transfer-${detail.transferId}`);
+        if (!bubble) return;
+
+        bubble.dataset.state = detail.expired ? 'expired' : 'declined';
+        const status = bubble.querySelector('.status');
+        if (status) {
+            status.classList.remove('pulse');
+            status.textContent = detail.expired
+                ? 'Request expired without approval'
+                : (detail.reason || 'Transfer declined');
+            status.style.color = 'var(--text-secondary)';
+        }
+        this._hideCancel(bubble);
+        const actionArea = bubble.querySelector('.action-area');
+        if (actionArea) {
+            actionArea.replaceChildren();
+            actionArea.style.display = 'none';
+        }
     },
 
     _getOrCreateBubble(id, name, isOutgoing) {
@@ -408,9 +797,7 @@ export const p2pUI = {
             if (cancelBtn && isOutgoing) {
                 cancelBtn.style.display = 'flex';
                 cancelBtn.addEventListener('click', () => {
-                    common.showToast('Transfer cancelled', 'info');
-                    this.activeTransfers.delete(id);
-                    bubble.remove();
+                    p2p.cancelTransfer(id);
                 });
             }
         }
@@ -432,9 +819,17 @@ export const p2pUI = {
         return iconMap[ext] || 'file';
     },
 
+    _formatRemaining(seconds) {
+        if (!Number.isFinite(seconds) || seconds <= 0) return 'calculating';
+        if (seconds < 60) return `${Math.ceil(seconds)} sec`;
+        if (seconds < 3600) return `${Math.ceil(seconds / 60)} min`;
+        return `${(seconds / 3600).toFixed(1)} hr`;
+    },
+
     _updateBubble(data, state) {
         const isOutgoing = state === 'sending';
         const bubble = this._getOrCreateBubble(data.transferId, data.name, isOutgoing);
+        if (bubble.dataset.state) return;
 
         const fill = bubble.querySelector('.progress-fill');
         const status = bubble.querySelector('.status');
@@ -445,12 +840,72 @@ export const p2pUI = {
             status.textContent = `${Math.round(data.progress)}%`;
         }
         if (fill) fill.style.width = `${data.progress}%`;
+
+        const now = Date.now();
+        const previousProgress = Number(bubble.dataset.progress || 0);
+        const previousTime = Number(bubble.dataset.progressTime || now);
+        const elapsed = Math.max((now - previousTime) / 1000, 0.1);
+        const progressDelta = Math.max(data.progress - previousProgress, 0);
+        bubble.dataset.progress = String(data.progress);
+        bubble.dataset.progressTime = String(now);
+        if (progressDelta > 0 && sizeSpan && data.size) {
+            const bytesDelta = data.size * (progressDelta / 100);
+            const bytesPerSecond = bytesDelta / elapsed;
+            const remaining = data.size * ((100 - data.progress) / 100);
+            const remainingSeconds = bytesPerSecond > 0 ? remaining / bytesPerSecond : 0;
+            status.textContent = `${Math.round(data.progress)}% · ${common.formatBytes(bytesPerSecond)}/s · ${this._formatRemaining(remainingSeconds)} left`;
+        }
         
         if (sizeSpan && data.size) {
             sizeSpan.style.display = 'inline';
             const formatted = common.formatBytes(data.size);
             sizeSpan.textContent = ` • ${formatted}`;
         }
+    },
+
+    _hideCancel(bubble) {
+        const cancelBtn = bubble.querySelector('.btn-cancel-transfer');
+        if (cancelBtn) cancelBtn.style.display = 'none';
+    },
+
+    _setBubbleStatus(transferId, text) {
+        const bubble = document.getElementById(`transfer-${transferId}`);
+        if (!bubble || bubble.dataset.state) return;
+        const status = bubble.querySelector('.status');
+        if (status) {
+            status.classList.remove('pulse');
+            status.textContent = text;
+        }
+    },
+
+    _failBubble(transferId, message) {
+        const bubble = document.getElementById(`transfer-${transferId}`);
+        if (!bubble || ['done', 'failed', 'cancelled', 'declined', 'expired'].includes(bubble.dataset.state)) return;
+
+        bubble.dataset.state = 'failed';
+        bubble.classList.add('failed');
+        const status = bubble.querySelector('.status');
+        if (status) {
+            status.classList.remove('pulse');
+            status.textContent = `Failed: ${message}`;
+            status.style.color = 'var(--danger)';
+        }
+        this._hideCancel(bubble);
+        common.showToast(message, 'error');
+    },
+
+    _cancelBubble(transferId, byPeer) {
+        const bubble = document.getElementById(`transfer-${transferId}`);
+        if (!bubble || ['done', 'failed', 'cancelled', 'declined', 'expired'].includes(bubble.dataset.state)) return;
+
+        bubble.dataset.state = 'cancelled';
+        const status = bubble.querySelector('.status');
+        if (status) {
+            status.classList.remove('pulse');
+            status.textContent = byPeer ? 'Cancelled by sender' : 'Cancelled';
+        }
+        this._hideCancel(bubble);
+        common.showToast(byPeer ? 'The sender cancelled the transfer' : 'Transfer cancelled', 'info');
     },
 
     _completeBubble(data, state) {
@@ -462,16 +917,35 @@ export const p2pUI = {
         const actionArea = bubble.querySelector('.action-area');
 
         if (fill) fill.style.width = '100%';
-        if (status) status.textContent = isOutgoing ? 'Sent' : 'Received';
+        if (status) {
+            status.classList.remove('pulse');
+            const base = isOutgoing ? 'Sent' : 'Received';
+            status.textContent = data.verified ? `${base} and verified` : `${base} (not verified)`;
+        }
+        bubble.dataset.state = 'done';
+        this._hideCancel(bubble);
 
         if (state === 'received' && data.blob) {
             const url = URL.createObjectURL(data.blob);
             actionArea.style.display = 'block';
-            actionArea.innerHTML = `
-                <a href="${url}" download="${data.name}" class="btn primary small full-width">
-                    Save File
-                </a>
-            `;
+            actionArea.innerHTML = '';
+            const previewTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'video/mp4', 'video/webm', 'video/ogg'];
+            if (previewTypes.includes(data.mime)) {
+                const openLink = document.createElement('a');
+                openLink.href = url;
+                openLink.target = '_blank';
+                openLink.rel = 'noopener';
+                openLink.className = 'btn secondary small full-width';
+                openLink.textContent = 'Open Now';
+                openLink.style.marginBottom = '8px';
+                actionArea.appendChild(openLink);
+            }
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = data.name;
+            link.className = 'btn primary small full-width';
+            link.textContent = 'Save File';
+            actionArea.appendChild(link);
             setTimeout(() => URL.revokeObjectURL(url), 60000);
         }
     }

@@ -6,6 +6,7 @@ export const common = {
     elements: {
         toastContainer: document.getElementById('toast-container'),
         confirmOverlay: document.getElementById('confirmation-overlay'),
+        confirmTitle: document.getElementById('confirmation-title'),
         confirmMessage: document.getElementById('confirmation-message'),
         confirmBtn: document.getElementById('btn-confirm-ok'),
         cancelBtn: document.getElementById('btn-confirm-cancel'),
@@ -14,8 +15,6 @@ export const common = {
         sidebar: document.getElementById('main-sidebar'),
         overlay: document.getElementById('sidebar-overlay'),
     },
-
-    /* === INITIALIZATION === */
 
     init() {
         const themeToggle = document.getElementById('theme-toggle');
@@ -64,11 +63,11 @@ export const common = {
             const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'Dev';
             versionEl.textContent = `v${v}`;
         }
-        
+
         window.addEventListener('app-error', (e) => {
             const { error, context, message } = e.detail;
             console.error(`[${context}] Application Error:`, error);
-            
+
             let userMessage = message;
             if (error.name === 'QuotaExceededError') {
                 userMessage = 'Storage full. Please clear some cached files.';
@@ -77,10 +76,10 @@ export const common = {
             } else if (error.message.includes('integrity')) {
                 userMessage = 'File verification failed. File may be corrupted.';
             }
-            
+
             this.showError(userMessage, context);
         });
-        
+
         window.addEventListener('unhandledrejection', (e) => {
             console.error('[Unhandled Promise Rejection]:', e.reason);
             this.showError('An unexpected error occurred. Please try again.', 'System');
@@ -88,15 +87,11 @@ export const common = {
         });
     },
 
-    /* === SPLASH SCREEN === */
-
     hideSplashScreen() {
         if (this.elements.splashScreen) {
             this.elements.splashScreen.classList.add('hidden');
         }
     },
-
-    /* === THEME & LAYOUT === */
 
     updateTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
@@ -133,11 +128,11 @@ export const common = {
         }
     },
 
-    /* === FEEDBACK & DIALOGS === */
-
     showToast(message, type = 'info', duration = 3300) {
         const toast = document.createElement('div');
         toast.className = `toast toast-${type}`;
+        toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
         const sanitizedMessage = security.sanitizeText(message);
         toast.innerHTML = `
             <span class="toast-message">${sanitizedMessage}</span>
@@ -145,27 +140,27 @@ export const common = {
                 <i class="ph ph-x"></i>
             </button>
         `;
-        
+
         const closeBtn = toast.querySelector('.toast-close');
         closeBtn.addEventListener('click', () => toast.remove());
-        
+
         if (this.elements.toastContainer) {
             this.elements.toastContainer.appendChild(toast);
             requestAnimationFrame(() => toast.classList.add('show'));
-            
+
             if (duration > 0) {
                 setTimeout(() => {
                     if (toast.parentNode) toast.remove();
                 }, duration);
             }
         }
-        
+
         return toast;
     },
 
     showError(error, context = 'Operation') {
         let message = `${context} failed`;
-        
+
         if (error instanceof Error) {
             message = error.message || message;
         } else if (typeof error === 'string') {
@@ -173,7 +168,7 @@ export const common = {
         } else if (error?.detail?.message) {
             message = error.detail.message;
         }
-        
+
         console.error(`[${context}]`, error);
         return this.showToast(message, 'error', 5000);
     },
@@ -190,76 +185,82 @@ export const common = {
                 </button>
             </div>
         `;
-        
+
         const retryBtn = toast.querySelector('.btn-retry');
         const closeBtn = toast.querySelector('.toast-close');
-        
+
         retryBtn.addEventListener('click', () => {
             toast.remove();
             retryFn();
         });
-        
+
         closeBtn.addEventListener('click', () => toast.remove());
-        
+
         if (this.elements.toastContainer) {
             this.elements.toastContainer.appendChild(toast);
             requestAnimationFrame(() => toast.classList.add('show'));
         }
-        
+
         return toast;
     },
 
     confirmAction(message, title = 'Confirm') {
         return new Promise((resolve) => {
-            const { confirmOverlay, confirmMessage, confirmBtn, cancelBtn } = this.elements;
-            if (!confirmOverlay) {
+            if (!this.elements.confirmOverlay) {
                 resolve(false);
                 return;
             }
-
-            confirmMessage.textContent = message;
-            confirmOverlay.classList.remove('hidden');
-
-            const close = () => {
-                confirmOverlay.classList.add('hidden');
-                confirmBtn.onclick = null;
-                cancelBtn.onclick = null;
-            };
-
-            confirmBtn.onclick = () => {
-                close();
-                resolve(true);
-            };
-
-            cancelBtn.onclick = () => {
-                close();
-                resolve(false);
-            };
+            this.showConfirmationDialog(message, () => resolve(true), () => resolve(false), title);
         });
     },
 
-    showConfirmationDialog(message, onConfirm, onCancel = null) {
-        const { confirmOverlay, confirmMessage, confirmBtn, cancelBtn } = this.elements;
+    showConfirmationDialog(message, onConfirm, onCancel = null, title = 'Confirm action') {
+        const { confirmOverlay, confirmTitle, confirmMessage, confirmBtn, cancelBtn } = this.elements;
         if (!confirmOverlay) return;
 
+        const previousFocus = document.activeElement;
+        if (confirmTitle) confirmTitle.textContent = title;
         confirmMessage.textContent = message;
         confirmOverlay.classList.remove('hidden');
+
+        const handleKeydown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                close();
+                onCancel?.();
+            } else if (event.key === 'Tab') {
+                const first = cancelBtn;
+                const last = confirmBtn;
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first.focus();
+                }
+            }
+        };
 
         const close = () => {
             confirmOverlay.classList.add('hidden');
             confirmBtn.onclick = null;
             cancelBtn.onclick = null;
+            confirmOverlay.removeEventListener('keydown', handleKeydown);
+            if (previousFocus?.isConnected) previousFocus.focus();
         };
 
         confirmBtn.onclick = () => {
-            onConfirm();
             close();
+            onConfirm();
         };
 
         cancelBtn.onclick = () => {
-            if (onCancel) onCancel();
             close();
+            onCancel?.();
         };
+
+        confirmOverlay.addEventListener('keydown', handleKeydown);
+        cancelBtn.focus();
     },
 
     updateStatus(msg, type = 'neutral') {
@@ -269,8 +270,6 @@ export const common = {
             this.elements.p2pStatus.className = `status-indicator ${type}`;
         }
     },
-
-    /* === UTILITIES === */
 
     sanitizeText(str) {
         if (!str) return '';
@@ -292,17 +291,15 @@ export const common = {
         return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${['B', 'KB', 'MB', 'GB'][i]}`;
     },
 
-    /* === ERROR HANDLING === */
-
     handleNetworkError(error, operation = 'Network operation') {
         if (!navigator.onLine) {
             return this.showToast('You are offline. Check your connection.', 'warning');
         }
-        
+
         if (error.name === 'TypeError' && error.message.includes('fetch')) {
             return this.showToast('Connection failed. Please try again.', 'error');
         }
-        
+
         return this.showError(error, operation);
     },
 
@@ -324,12 +321,11 @@ export const common = {
         return overlay;
     },
 
-    /* === EXPORT FUNCTIONALITY === */
-
     exportSettings() {
         const settings = {
             theme: store.state.settings.theme || 'dark',
-            layout: store.state.settings.layout || 'grid',
+            layout: store.state.settings.layout || 'list',
+            sortBy: store.state.settings.sortBy || 'recent',
             searchHistory: store.state.settings.searchHistory || [],
             exportedAt: new Date().toISOString(),
             version: '3.0.0'
@@ -348,16 +344,16 @@ export const common = {
 
     async exportCatalog() {
         const resources = store.state.resources || [];
-        
+
         const catalog = {
             totalFiles: resources.length,
             exportedAt: new Date().toISOString(),
             version: '3.0.0',
             resources: resources.map(r => ({
-                name: r.name,
+                name: r.title || r.name || r.id,
                 type: r.type,
                 size: r.size,
-                addedAt: r.addedAt || 'Unknown'
+                addedAt: r.added || r.date || r.addedAt || 'Unknown'
             }))
         };
 
@@ -378,7 +374,7 @@ export const common = {
                 const estimate = await navigator.storage.estimate();
                 const used = estimate.usage || 0;
                 const quota = estimate.quota || 0;
-                
+
                 const usedMB = (used / (1024 * 1024)).toFixed(2);
                 const quotaMB = (quota / (1024 * 1024)).toFixed(2);
                 const percentage = quota > 0 ? ((used / quota) * 100).toFixed(1) : 0;
@@ -406,12 +402,11 @@ export const common = {
 
         if (confirmed) {
             try {
-                // Clear all caches
                 if ('caches' in window) {
                     const cacheNames = await caches.keys();
                     await Promise.all(cacheNames.map(name => caches.delete(name)));
                 }
-                
+
                 if ('indexedDB' in window) {
                     const dbs = ['techbros-db', 'p2p-transfers'];
                     for (const dbName of dbs) {
@@ -427,7 +422,7 @@ export const common = {
                 sessionStorage.clear();
 
                 this.showToast('All data cleared successfully. Reloading...', 'success');
-                
+
                 setTimeout(() => {
                     window.location.reload();
                 }, 1500);

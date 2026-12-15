@@ -1,14 +1,17 @@
-
 import { P2PService } from '../src/p2p.js';
+import { integrity } from '../src/utils/integrity.js';
 
 jest.mock('../src/utils/integrity.js', () => ({
-    calculateFileHash: jest.fn(() => Promise.resolve('mocked-hash')),
-    verifyReceivedFile: jest.fn(() => Promise.resolve(true))
+    integrity: {
+        calculateFileHash: jest.fn(() => Promise.resolve('mocked-hash')),
+        verifyReceivedFile: jest.fn(() => Promise.resolve(true))
+    }
 }));
 
 jest.mock('../src/db.js', () => ({
   db: {
     deleteFileChunks: jest.fn().mockResolvedValue(true),
+    getChunkIndices: jest.fn().mockResolvedValue([]),
     addChunk: jest.fn().mockResolvedValue(true),
     getFileChunks: jest.fn().mockResolvedValue([]),
     getFileChunkStream: jest.fn().mockResolvedValue({
@@ -65,10 +68,8 @@ describe('P2P Transfer Logic', () => {
 
         const sendSpy = sender.conn.send;
 
-        // Don't await sendFile since it waits for acceptance
         const sendFilePromise = sender.sendFile(file);
 
-        // Wait a bit for the meta to be sent
         await new Promise(resolve => setTimeout(resolve, 50));
 
         expect(sendSpy).toHaveBeenCalledWith(expect.objectContaining({
@@ -79,16 +80,15 @@ describe('P2P Transfer Logic', () => {
         const metaPacket = sendSpy.mock.calls[0][0];
         const transferId = metaPacket.transferId;
 
-        // Verify no chunks have been sent yet
+        expect(metaPacket.hash).toBe('mocked-hash');
+
         expect(sendSpy).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'chunk' }));
 
-        // Now accept the transfer
         sender._handleData({
             type: 'transfer-accepted',
             transferId: transferId
         });
 
-        // Wait for the file sending to complete
         await sendFilePromise;
 
         await new Promise(resolve => setTimeout(resolve, 50));
@@ -96,6 +96,20 @@ describe('P2P Transfer Logic', () => {
         expect(sendSpy).toHaveBeenCalledWith(expect.objectContaining({
             type: 'chunk',
             index: 0
+        }));
+    });
+
+    test('does not send a file when its integrity hash cannot be calculated', async () => {
+        const file = new File(['test content'], 'test.txt', { type: 'text/plain' });
+        const errorSpy = jest.fn();
+        sender.addEventListener('error', errorSpy);
+        integrity.calculateFileHash.mockRejectedValueOnce(new Error('crypto unavailable'));
+
+        await sender.sendFile(file);
+
+        expect(sender.conn.send).not.toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+            detail: expect.objectContaining({ message: expect.stringMatching(/verify/i) })
         }));
     });
 });

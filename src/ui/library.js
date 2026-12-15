@@ -10,12 +10,13 @@ export const library = {
         btnGrid: document.getElementById('view-grid'),
         btnList: document.getElementById('view-list'),
         btnClearCache: document.getElementById('btn-clear-cache'),
-        fileInput: null
+        fileInput: null,
+        sortSelect: null
     },
     activeFilter: 'all',
     currentFolder: null,
-
-    /* === INITIALIZATION === */
+    currentListResources: null,
+    selectedIds: new Set(),
 
     init(router, viewer) {
         this.viewer = viewer;
@@ -25,6 +26,8 @@ export const library = {
         this._bindViewToggles();
         this._bindCacheClear();
         this._bindUpload();
+        this._bindSortControl();
+        this._bindSelectionActions();
 
         this.renderHome();
     },
@@ -36,7 +39,109 @@ export const library = {
         this.renderHome();
     },
 
-    /* === RENDERING === */
+    _bindSortControl() {
+        const header = document.querySelector('.library-header');
+        if (!header || document.getElementById('library-sort')) return;
+
+        const select = document.createElement('select');
+        select.id = 'library-sort';
+        select.className = 'library-sort';
+        select.setAttribute('aria-label', 'Sort library');
+        select.innerHTML = `
+            <option value="recent">Recently added</option>
+            <option value="name">Name</option>
+            <option value="size-desc">Largest first</option>
+            <option value="size-asc">Smallest first</option>
+        `;
+        select.value = store.state.settings?.sortBy || 'recent';
+        select.addEventListener('change', () => {
+            store.updateSetting('sortBy', select.value);
+            if (this.currentListResources) this.renderList(this.currentListResources);
+            else this.renderHome();
+        });
+
+        const toggles = header.querySelector('.view-toggles');
+        if (toggles) toggles.before(select);
+        this.elements.sortSelect = select;
+    },
+
+    _sortResources(resources) {
+        const sortBy = store.state.settings?.sortBy || 'recent';
+        return [...resources].sort((a, b) => {
+            if (sortBy === 'name') return (a.title || '').localeCompare(b.title || '');
+            if (sortBy === 'size-desc') return (b.size || 0) - (a.size || 0);
+            if (sortBy === 'size-asc') return (a.size || 0) - (b.size || 0);
+            return new Date(b.date || b.added || 0).getTime() - new Date(a.date || a.added || 0).getTime();
+        });
+    },
+
+    _openResource(resource) {
+        if (!this.viewer || !this.router) return;
+        const imageGallery = resource.type === 'image'
+            ? this._sortResources(store.getResources().filter(item => item.type === 'image'))
+            : undefined;
+        this.viewer.open(resource, this.router, imageGallery);
+    },
+
+    _bindSelectionActions() {
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && this.selectedIds.size > 0) {
+                this.selectedIds.clear();
+                this._refreshSelectionUI();
+            }
+        });
+    },
+
+    _refreshSelectionUI() {
+        this.elements.list?.querySelectorAll('.resource-card').forEach(card => {
+            card.classList.toggle('selected', this.selectedIds.has(card.dataset.resourceId));
+            const checkbox = card.querySelector('.resource-select');
+            if (checkbox) checkbox.checked = this.selectedIds.has(card.dataset.resourceId);
+        });
+
+        let bar = document.getElementById('selection-bar');
+        if (this.selectedIds.size === 0) {
+            bar?.remove();
+            return;
+        }
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'selection-bar';
+            bar.className = 'selection-bar';
+            document.body.appendChild(bar);
+        }
+        bar.innerHTML = `
+            <span>${this.selectedIds.size} selected</span>
+            <button class="btn secondary small" data-selection="pin"><i class="ph ph-push-pin"></i> Pin offline</button>
+            <button class="btn primary small" data-selection="download"><i class="ph ph-download-simple"></i> Download</button>
+            <button class="btn-icon" data-selection="clear" aria-label="Clear selection"><i class="ph ph-x"></i></button>
+        `;
+        bar.querySelector('[data-selection="pin"]').onclick = () => this._bulkPin();
+        bar.querySelector('[data-selection="download"]').onclick = () => this._bulkDownload();
+        bar.querySelector('[data-selection="clear"]').onclick = () => {
+            this.selectedIds.clear();
+            this._refreshSelectionUI();
+        };
+    },
+
+    async _bulkPin() {
+        for (const id of this.selectedIds) {
+            if (!store.isPinned(id)) await store.togglePin(id);
+        }
+        common.showToast(`${this.selectedIds.size} files pinned`, 'success');
+        this.selectedIds.clear();
+        this._refreshSelectionUI();
+        this.renderHome();
+    },
+
+    async _bulkDownload() {
+        for (const id of this.selectedIds) {
+            const resource = store.getResources().find(item => item.id === id);
+            if (resource) await store.downloadResource(resource);
+            await new Promise(resolve => setTimeout(resolve, 150));
+        }
+        common.showToast('Downloads started', 'success');
+    },
 
     renderHome() {
         try {
@@ -46,13 +151,13 @@ export const library = {
             this._renderErrorState('home', error.message);
         }
     },
-    
+
     _showLoadingSkeletons() {
         if (!this.elements.list) return;
-        
+
         this.elements.list.innerHTML = '';
         this.elements.list.className = '';
-        
+
         const pinnedSection = document.createElement('section');
         pinnedSection.className = 'dashboard-section';
         pinnedSection.innerHTML = `
@@ -63,7 +168,7 @@ export const library = {
                 ${Array(3).fill('<div class="resource-card skeleton"></div>').join('')}
             </div>
         `;
-        
+
         const categoriesSection = document.createElement('section');
         categoriesSection.className = 'dashboard-section';
         categoriesSection.innerHTML = `
@@ -74,20 +179,21 @@ export const library = {
                 ${Array(6).fill('<div class="category-card skeleton"></div>').join('')}
             </div>
         `;
-        
+
         this.elements.list.appendChild(pinnedSection);
         this.elements.list.appendChild(categoriesSection);
     },
 
     _renderHomeContent() {
         this.currentFolder = null;
+        this.currentListResources = null;
         if (!this.elements.list) return;
 
         this._toggleViewControls(false);
 
         this.elements.filterContainer.innerHTML = '';
         this.elements.list.innerHTML = '';
-        this.elements.list.className = ''; 
+        this.elements.list.className = '';
 
         const pinnedResources = store.getPinnedResources();
         const pinnedWrapper = document.createElement('section');
@@ -117,8 +223,33 @@ export const library = {
 
         this.elements.list.appendChild(pinnedWrapper);
 
+        const recentResources = store.getRecentResources();
+        if (recentResources.length > 0) {
+            const recentWrapper = document.createElement('section');
+            recentWrapper.className = 'dashboard-section recent-section';
+            recentWrapper.innerHTML = `
+                <div class="section-header">
+                    <h2>Recently Opened</h2>
+                    <button class="btn text-btn" type="button" data-action="clear-recent" aria-label="Clear recently opened history">
+                        <i class="ph ph-trash"></i> Clear
+                    </button>
+                </div>
+            `;
+            recentWrapper.querySelector('[data-action="clear-recent"]').addEventListener('click', () => {
+                store.clearRecent();
+                this.renderHome();
+            });
+            const recentScroll = document.createElement('div');
+            recentScroll.className = 'pinned-scroll-container';
+            recentResources.slice(0, 8).forEach(resource => {
+                recentScroll.appendChild(this._createResourceCard(resource));
+            });
+            recentWrapper.appendChild(recentScroll);
+            this.elements.list.appendChild(recentWrapper);
+        }
+
         const resources = store.getResources();
-        
+
         if (resources.length === 0) {
             const emptyLibrary = document.createElement('div');
             emptyLibrary.className = 'empty-library-state';
@@ -129,20 +260,21 @@ export const library = {
                 <h2>Welcome to TechBros Library</h2>
                 <p>Your library is empty. Get started by adding your first resource!</p>
                 <div class="empty-library-actions">
-                    <button class="btn primary" onclick="document.querySelector('.category-card.special-action')?.click() || this.closest('.empty-library-state').dispatchEvent(new CustomEvent('upload-trigger', {bubbles: true}))">
+                    <button class="btn primary" data-action="upload">
                         <i class="ph ph-cloud-arrow-up"></i> Upload File
                     </button>
                     <p class="empty-library-hint">
                         <i class="ph ph-info"></i>
-                        Supported formats: PDF, Video, Audio, Images
+                        Supported formats: PDF, Word, PowerPoint, Excel, Video, Audio, Images
                     </p>
                 </div>
             `;
-            emptyLibrary.addEventListener('upload-trigger', () => this.triggerUploadFlow());
+            emptyLibrary.querySelector('[data-action="upload"]')
+                ?.addEventListener('click', () => this.triggerUploadFlow());
             this.elements.list.appendChild(emptyLibrary);
             return;
         }
-        
+
         const stats = this._calculateStats(resources);
         const categoriesWrapper = document.createElement('section');
         categoriesWrapper.className = 'dashboard-section';
@@ -158,7 +290,10 @@ export const library = {
         const categories = [
             { id: 'video', name: 'Videos', icon: 'video', count: stats.video },
             { id: 'audio', name: 'Audio', icon: 'music-note', count: stats.audio },
-            { id: 'pdf', name: 'Documents', icon: 'file-pdf', count: stats.pdf },
+            { id: 'pdf', name: 'PDFs', icon: 'file-pdf', count: stats.pdf },
+            { id: 'word', name: 'Word Documents', icon: 'file-doc', count: stats.word },
+            { id: 'presentation', name: 'Presentations', icon: 'file-ppt', count: stats.presentation },
+            { id: 'spreadsheet', name: 'Spreadsheets', icon: 'file-xls', count: stats.spreadsheet },
             { id: 'image', name: 'Images', icon: 'image', count: stats.image },
             { id: 'other', name: 'Other Files', icon: 'file', count: stats.other }
         ];
@@ -169,27 +304,48 @@ export const library = {
             }
         });
 
-        grid.appendChild(this._createCategoryCard({ 
-            id: 'upload', 
-            name: 'Upload File', 
-            icon: 'cloud-arrow-up', 
-            count: 'Add New' 
+        grid.appendChild(this._createCategoryCard({
+            id: 'upload',
+            name: 'Upload File',
+            icon: 'cloud-arrow-up',
+            count: 'Add New'
         }));
 
         categoriesWrapper.appendChild(grid);
         this.elements.list.appendChild(categoriesWrapper);
+
+        const allFilesSection = document.createElement('section');
+        allFilesSection.className = 'all-files-section';
+        const allFilesButton = document.createElement('button');
+        allFilesButton.type = 'button';
+        allFilesButton.className = 'browse-all-files';
+        allFilesButton.setAttribute('aria-label', `Browse all ${resources.length} files`);
+        allFilesButton.innerHTML = `
+            <span class="browse-all-files-icon"><i class="ph ph-files"></i></span>
+            <span class="browse-all-files-copy">
+                <strong>Browse all files</strong>
+                <span>See every resource in one list</span>
+            </span>
+            <span class="browse-all-files-count">${resources.length} files</span>
+            <i class="ph ph-arrow-right browse-all-files-arrow"></i>
+        `;
+        allFilesButton.addEventListener('click', () => this.renderFolder('all'));
+        allFilesSection.appendChild(allFilesButton);
+        this.elements.list.appendChild(allFilesSection);
     },
 
     renderFolder(folderId) {
         this.currentFolder = folderId;
-        this.elements.list.className = 'resource-grid'; 
-        
+        this.elements.list.className = 'resource-grid';
+
         this._toggleViewControls(true);
-        
+
         const allResources = store.getResources();
-        const filtered = folderId === 'other' 
-            ? allResources.filter(r => !['video', 'audio', 'pdf', 'image'].includes(r.type))
-            : allResources.filter(r => r.type === folderId);
+        const filtered = this._sortResources(
+            folderId === 'all'
+                ? allResources
+                : allResources.filter(resource => this._categoryOfResource(resource) === folderId)
+        );
 
         this._renderBreadcrumbs(folderId);
         this.renderList(filtered);
@@ -202,7 +358,7 @@ export const library = {
 
     _renderBreadcrumbs(folderName) {
         this.elements.filterContainer.innerHTML = '';
-        
+
         const nav = document.createElement('div');
         nav.className = 'breadcrumb';
 
@@ -216,10 +372,20 @@ export const library = {
         separator.className = 'breadcrumb-separator';
         separator.innerHTML = '<i class="ph ph-caret-right"></i>';
 
-        const currentName = folderName.charAt(0).toUpperCase() + folderName.slice(1);
+        const labels = {
+            all: 'All Files',
+            video: 'Videos',
+            audio: 'Audio',
+            pdf: 'PDFs',
+            word: 'Word Documents',
+            presentation: 'Presentations',
+            spreadsheet: 'Spreadsheets',
+            image: 'Images',
+            other: 'Other Files'
+        };
         const current = document.createElement('span');
         current.className = 'breadcrumb-item active';
-        current.textContent = currentName === 'Pdf' ? 'Documents' : currentName;
+        current.textContent = labels[folderName] || folderName;
 
         nav.appendChild(backBtn);
         nav.appendChild(separator);
@@ -231,39 +397,58 @@ export const library = {
     _createResourceCard(data) {
         const div = document.createElement('div');
         div.className = 'resource-card';
-        div.setAttribute('tabindex', '0');
-        div.setAttribute('role', 'button');
-        div.setAttribute('aria-label', `Open ${common.sanitizeText(data.title)}`);
+        div.dataset.resourceId = data.id;
+        div.setAttribute('tabindex', '-1');
+        div.setAttribute('role', 'group');
+        div.setAttribute('aria-label', `File: ${data.title}`);
 
         div.addEventListener('click', (e) => {
             if (e.target.closest('.btn-pin')) return;
-            if (this.viewer && this.router) this.viewer.open(data, this.router);
+            this._openResource(data);
         });
 
-        div.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                if (this.viewer && this.router) this.viewer.open(data, this.router);
+        div.addEventListener('keydown', (event) => {
+            if (event.target === div && (event.key === 'Enter' || event.key === ' ')) {
+                event.preventDefault();
+                this._openResource(data);
             }
         });
 
         const isPinned = store.isPinned(data.id);
+        const select = document.createElement('input');
+        select.type = 'checkbox';
+        select.className = 'resource-select';
+        select.setAttribute('aria-label', `Select ${data.title}`);
+        select.checked = this.selectedIds.has(data.id);
+        select.onclick = (event) => {
+            event.stopPropagation();
+            if (select.checked) this.selectedIds.add(data.id);
+            else this.selectedIds.delete(data.id);
+            this._refreshSelectionUI();
+        };
+        div.appendChild(select);
+
         const pinBtn = document.createElement('button');
         pinBtn.className = `btn-pin ${isPinned ? 'active' : ''}`;
+        pinBtn.setAttribute('aria-label', isPinned ? `Unpin ${data.title}` : `Pin ${data.title} offline`);
+        pinBtn.title = isPinned ? 'Remove offline copy' : 'Pin for offline use';
         pinBtn.innerHTML = `<i class="ph ${isPinned ? 'ph-push-pin-fill' : 'ph-push-pin'}"></i>`;
-        
+
         pinBtn.onclick = async (e) => {
             e.stopPropagation();
-            
+
             pinBtn.disabled = true;
             const originalIcon = pinBtn.innerHTML;
             pinBtn.innerHTML = '<i class="ph ph-spinner ph-spin"></i>';
 
             try {
-                const newState = await store.togglePin(data.id);
+                const newState = await store.togglePin(data.id, (percent, received, total) => {
+                    pinBtn.innerHTML = `<span class="pin-progress">${percent}%</span>`;
+                    pinBtn.title = total ? `Downloading ${common.formatBytes(received)} of ${common.formatBytes(total)}` : 'Downloading offline copy';
+                });
                 pinBtn.classList.toggle('active', newState);
                 pinBtn.innerHTML = `<i class="ph ${newState ? 'ph-push-pin-fill' : 'ph-push-pin'}"></i>`;
-                
+
                 if (newState) {
                     common.showToast('File pinned & downloaded!', 'success');
                 } else {
@@ -282,49 +467,113 @@ export const library = {
         };
         div.appendChild(pinBtn);
 
-        if (data.added) {
-            const addedDate = new Date(data.added);
-            const now = new Date();
-            const diffHours = (now - addedDate) / (1000 * 60 * 60);
-            if (diffHours < 24) {
-                const badge = document.createElement('span');
-                badge.className = 'badge-new';
-                badge.textContent = 'NEW';
-                div.appendChild(badge);
-            }
-        }
+        const menuWrap = document.createElement('div');
+        menuWrap.className = 'resource-menu-wrap';
+        const menuBtn = document.createElement('button');
+        menuBtn.className = 'resource-menu-btn';
+        menuBtn.setAttribute('aria-label', `Actions for ${data.title}`);
+        menuBtn.setAttribute('aria-expanded', 'false');
+        menuBtn.innerHTML = '<i class="ph ph-dots-three-vertical"></i>';
 
-        const storageBadge = document.createElement('span');
-        storageBadge.className = data.isCloud ? 'badge-cloud' : 'badge-local';
-        storageBadge.innerHTML = data.isCloud 
-            ? '<i class="ph ph-cloud"></i> Cloud' 
-            : '<i class="ph ph-device-mobile"></i> Local';
-        storageBadge.setAttribute('title', data.isCloud ? 'Stored in cloud' : 'Downloaded locally');
-        div.appendChild(storageBadge);
+        const menu = document.createElement('div');
+        menu.className = 'resource-actions-menu';
+        menu.setAttribute('role', 'menu');
+        menu.innerHTML = `
+            <button type="button" role="menuitem" data-action="open"><i class="ph ph-eye"></i><span>Open</span></button>
+            <button type="button" role="menuitem" data-action="pin"><i class="ph ph-push-pin"></i><span>${isPinned ? 'Unpin' : 'Pin offline'}</span></button>
+            <button type="button" role="menuitem" data-action="download"><i class="ph ph-download-simple"></i><span>Download</span></button>
+            <button type="button" role="menuitem" data-action="share"><i class="ph ph-share-network"></i><span>Share</span></button>
+        `;
+
+        menuBtn.onclick = (event) => {
+            event.stopPropagation();
+            const isOpen = menu.classList.toggle('open');
+            menuBtn.setAttribute('aria-expanded', String(isOpen));
+        };
+        menu.onclick = (event) => event.stopPropagation();
+        menu.querySelector('[data-action="open"]').onclick = () => this._openResource(data);
+        menu.querySelector('[data-action="pin"]').onclick = () => pinBtn.click();
+        menu.querySelector('[data-action="download"]').onclick = async () => {
+            menu.classList.remove('open');
+            try {
+                await store.downloadResource(data, (percent) => {
+                    common.showToast(`Downloading ${percent}%`, 'info', 800);
+                });
+                common.showToast('Download started', 'success');
+            } catch (error) {
+                common.showToast(error.message || 'Download failed', 'error');
+            }
+        };
+        menu.querySelector('[data-action="share"]').onclick = async () => {
+            menu.classList.remove('open');
+            if (navigator.share) {
+                try {
+                    await navigator.share({ title: data.title, url: new URL(data.url, location.href).href });
+                } catch (error) {
+                    if (error.name !== 'AbortError') common.showToast('Could not share file', 'error');
+                }
+            } else if (navigator.clipboard) {
+                await navigator.clipboard.writeText(new URL(data.url, location.href).href);
+                common.showToast('Link copied to clipboard', 'success');
+            }
+        };
+
+        menuWrap.appendChild(menuBtn);
+        menuWrap.appendChild(menu);
+        div.appendChild(menuWrap);
+
+        const addedValue = data.added || data.date;
+        const addedDate = addedValue ? new Date(addedValue) : null;
+        const hasDate = addedDate !== null && !isNaN(addedDate.getTime());
 
         const iconDiv = document.createElement('div');
         iconDiv.className = 'card-icon';
-        iconDiv.innerHTML = this._getIconForType(data.type);
+        if (data.type === 'image' && data.url) {
+            const thumbnail = document.createElement('img');
+            thumbnail.className = 'resource-thumbnail';
+            thumbnail.src = data.url;
+            thumbnail.alt = '';
+            thumbnail.loading = 'lazy';
+            thumbnail.addEventListener('error', () => {
+                thumbnail.remove();
+                iconDiv.innerHTML = this._getIconForType(data.type);
+            });
+            iconDiv.appendChild(thumbnail);
+        } else {
+            iconDiv.innerHTML = this._getIconForType(data.type);
+        }
 
         const contentDiv = document.createElement('div');
         contentDiv.className = 'card-content';
 
         const title = document.createElement('h3');
-        title.textContent = common.sanitizeText(data.title);
+        const openButton = document.createElement('button');
+        openButton.type = 'button';
+        openButton.className = 'resource-open-title';
+        openButton.setAttribute('aria-label', `Open ${data.title}`);
+        openButton.textContent = data.title;
+        openButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            this._openResource(data);
+        });
+        title.appendChild(openButton);
 
         const meta = document.createElement('div');
         meta.className = 'meta';
 
         const typeName = data.type.toUpperCase();
         const typeSpan = document.createElement('span');
-        typeSpan.innerHTML = `<i class="ph ph-file"></i> ${typeName === 'PDF' ? 'DOCUMENT' : typeName}`;
+        typeSpan.className = 'resource-meta-type';
+        typeSpan.innerHTML = `<i class="ph ph-file"></i> ${typeName}`;
 
         const sizeSpan = document.createElement('span');
+        sizeSpan.className = 'resource-meta-size';
         sizeSpan.innerHTML = `<i class="ph ph-package"></i> ${common.formatBytes(data.size || 0)}`;
 
         const dateSpan = document.createElement('span');
-        if (data.added) {
-            const date = new Date(data.added);
+        dateSpan.className = 'resource-meta-date';
+        if (hasDate) {
+            const date = addedDate;
             const now = new Date();
             const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
             let dateStr;
@@ -342,6 +591,27 @@ export const library = {
         contentDiv.appendChild(title);
         contentDiv.appendChild(meta);
 
+        const quickActions = document.createElement('div');
+        quickActions.className = 'resource-card-actions';
+        quickActions.innerHTML = `
+            <button type="button" data-card-action="open"><i class="ph ph-eye"></i><span>Open</span></button>
+            <button type="button" data-card-action="download"><i class="ph ph-download-simple"></i><span>Download</span></button>
+        `;
+        quickActions.querySelector('[data-card-action="open"]').onclick = (event) => {
+            event.stopPropagation();
+            this._openResource(data);
+        };
+        quickActions.querySelector('[data-card-action="download"]').onclick = async (event) => {
+            event.stopPropagation();
+            try {
+                await store.downloadResource(data);
+                common.showToast('Download started', 'success');
+            } catch (error) {
+                common.showToast(error.message || 'Download failed', 'error');
+            }
+        };
+        contentDiv.appendChild(quickActions);
+
         div.appendChild(iconDiv);
         div.appendChild(contentDiv);
 
@@ -353,7 +623,7 @@ export const library = {
         div.className = 'category-card';
         div.setAttribute('tabindex', '0');
         div.setAttribute('role', 'button');
-        
+
         if (cat.id === 'upload') {
             div.classList.add('special-action');
             div.setAttribute('aria-label', `Upload new file`);
@@ -381,17 +651,30 @@ export const library = {
             </div>
             <div class="category-info">
                 <h3>${cat.name}</h3>
-                <p>${cat.count} ${cat.id === 'upload' ? '' : 'items'}</p>
+                <p>${cat.count} ${cat.id === 'upload' ? '' : Number(cat.count) === 1 ? 'item' : 'items'}</p>
             </div>
         `;
         return div;
     },
 
+    _categoryOf(type, filename = '') {
+        const name = filename.toLowerCase();
+        if (type === 'pdf' || name.endsWith('.pdf')) return 'pdf';
+        if (type === 'word' || name.match(/\.(doc|docx)$/)) return 'word';
+        if (type === 'presentation' || name.match(/\.(ppt|pptx)$/)) return 'presentation';
+        if (type === 'spreadsheet' || name.match(/\.(xls|xlsx)$/)) return 'spreadsheet';
+        if (type === 'video' || type === 'audio' || type === 'image') return type;
+        return 'other';
+    },
+
+    _categoryOfResource(resource) {
+        return this._categoryOf(resource.type, resource.id || resource.url || resource.title || '');
+    },
+
     _calculateStats(resources) {
-        const stats = { video: 0, audio: 0, pdf: 0, image: 0, other: 0 };
+        const stats = { video: 0, audio: 0, pdf: 0, word: 0, presentation: 0, spreadsheet: 0, image: 0, other: 0 };
         resources.forEach(r => {
-            if (stats[r.type] !== undefined) stats[r.type]++;
-            else stats.other++;
+            stats[this._categoryOfResource(r)]++;
         });
         return stats;
     },
@@ -399,37 +682,57 @@ export const library = {
     renderList(resources) {
         if (!this.elements.list) return;
         this.elements.list.innerHTML = '';
-        
+        this.elements.list.className = 'resource-grid';
+        this._applyViewLayout(store.state.settings?.layout);
+        this.currentListResources = [...resources];
+        resources = this._sortResources(resources);
+
         if (resources.length === 0) {
             this.elements.list.innerHTML = `
                 <div class="empty-state" style="grid-column: 1/-1; text-align:center; padding: 4rem; color: var(--text-muted);">
                     <i class="ph ph-ghost" style="font-size: 64px; margin-bottom: 1rem; opacity: 0.8;"></i>
                     <p style="color: var(--text-main); font-weight: 500;">No resources found in this category.</p>
-                    <button class="btn secondary" style="margin-top: 1rem;" onclick="window.library.renderHome()">
+                    <button class="btn secondary" style="margin-top: 1rem;" data-action="back-home">
                         <i class="ph ph-arrow-left"></i> Back to Home
                     </button>
                 </div>`;
+            this.elements.list.querySelector('[data-action="back-home"]')
+                ?.addEventListener('click', () => this.renderHome());
             return;
         }
 
         const fragment = document.createDocumentFragment();
+        const header = document.createElement('div');
+        header.className = 'resource-list-header';
+        header.setAttribute('aria-hidden', 'true');
+        header.innerHTML = `
+            <span></span>
+            <span></span>
+            <span>Name</span>
+            <span class="list-heading-date">Date added</span>
+            <span class="list-heading-type">Type</span>
+            <span>Size</span>
+            <span></span>
+            <span></span>
+        `;
+        fragment.appendChild(header);
         resources.forEach(resource => {
             fragment.appendChild(this._createResourceCard(resource));
         });
         this.elements.list.appendChild(fragment);
-        
+
         this._enableKeyboardNavigation();
     },
-    
+
     _enableKeyboardNavigation() {
         const cards = this.elements.list.querySelectorAll('.resource-card, .category-card');
         if (cards.length === 0) return;
-        
+
         cards.forEach((card, index) => {
             card.addEventListener('keydown', (e) => {
                 let targetIndex = index;
                 const cols = getComputedStyle(this.elements.list).gridTemplateColumns?.split(' ').length || 3;
-                
+
                 switch(e.key) {
                     case 'ArrowRight':
                         e.preventDefault();
@@ -450,7 +753,7 @@ export const library = {
                     default:
                         return;
                 }
-                
+
                 cards[targetIndex]?.focus();
             });
         });
@@ -461,6 +764,9 @@ export const library = {
             video: 'video',
             audio: 'music-note',
             pdf: 'file-pdf',
+            word: 'file-doc',
+            presentation: 'file-ppt',
+            spreadsheet: 'file-xls',
             image: 'image',
             archive: 'file-archive',
             text: 'file-text',
@@ -468,8 +774,6 @@ export const library = {
         };
         return `<i class="ph ph-${map[type] || 'file'}"></i>`;
     },
-
-    /* === UPLOAD LOGIC === */
 
     _bindUpload() {
         this.elements.fileInput = document.createElement('input');
@@ -495,7 +799,7 @@ export const library = {
                     const progressBar = progressModal.querySelector('.upload-progress-fill');
                     const progressText = progressModal.querySelector('.upload-progress-text');
                     const progressBytes = progressModal.querySelector('.upload-progress-bytes');
-                    
+
                     if (progressBar) progressBar.style.width = `${percent}%`;
                     if (progressText) progressText.textContent = `${percent}%`;
                     if (progressBytes) {
@@ -519,14 +823,14 @@ export const library = {
                 }
 
                 await store.uploadResource(file, pin, progressCallback);
-                
+
                 this._showUploadSuccess(progressModal, file.name, file.size);
-                
+
                 this.renderHome();
             } catch (err) {
                 const progressModal = document.querySelector('.upload-progress-modal');
                 if (progressModal) progressModal.remove();
-                
+
                 if (err !== 'cancelled') {
                     console.error(err);
                     common.showToast('Upload failed: ' + err.message, 'error');
@@ -540,9 +844,9 @@ export const library = {
         const modal = document.createElement('div');
         modal.className = 'modal upload-progress-modal';
         modal.style.display = 'flex';
-        
+
         const sizeMB = (fileSize / (1024 * 1024)).toFixed(2);
-        
+
         modal.innerHTML = `
             <div class="modal-content upload-widget" data-state="uploading">
                 <div class="upload-header">
@@ -570,10 +874,10 @@ export const library = {
                 </div>
             </div>
         `;
-        
+
         const minimizeBtn = modal.querySelector('.btn-minimize');
         const widget = modal.querySelector('.upload-widget');
-        
+
         minimizeBtn.addEventListener('click', () => {
             if (modal.classList.contains('minimized')) {
                 modal.classList.remove('minimized');
@@ -585,13 +889,13 @@ export const library = {
                 minimizeBtn.title = 'Expand';
             }
         });
-        
+
         widget.addEventListener('click', (e) => {
             if (modal.classList.contains('minimized') && !e.target.closest('.upload-controls')) {
                 minimizeBtn.click();
             }
         });
-        
+
         return modal;
     },
 
@@ -601,16 +905,16 @@ export const library = {
         const controls = modal.querySelector('.upload-controls');
         const body = modal.querySelector('.upload-body');
         const sizeMB = (fileSize / (1024 * 1024)).toFixed(2);
-        
+
         widget.setAttribute('data-state', 'success');
         header.textContent = 'Upload Complete!';
-        
+
         controls.innerHTML = `
             <button class="btn-close" title="Close">
                 <i class="ph ph-x"></i>
             </button>
         `;
-        
+
         body.innerHTML = `
             <div class="upload-success-icon">
                 <i class="ph ph-check-circle"></i>
@@ -618,18 +922,18 @@ export const library = {
             <p class="upload-filename">${this._escapeHtml(filename)}</p>
             <p class="upload-success-size">${sizeMB} MB uploaded successfully</p>
         `;
-        
+
         const closeBtn = controls.querySelector('.btn-close');
         closeBtn.addEventListener('click', () => {
             modal.remove();
         });
-        
+
         setTimeout(() => {
             if (modal && !modal.classList.contains('minimized')) {
                 modal.classList.add('minimized');
             }
         }, 2000);
-        
+
         setTimeout(() => {
             modal.remove();
         }, 5000);
@@ -640,12 +944,10 @@ export const library = {
         div.textContent = text;
         return div.innerHTML;
     },
-    
-    /* === Phase 3: Error Boundaries === */
-    
+
     _renderErrorState(context, message) {
         if (!this.elements.list) return;
-        
+
         this.elements.list.innerHTML = '';
         const errorDiv = document.createElement('div');
         errorDiv.className = 'error-boundary-state';
@@ -655,10 +957,12 @@ export const library = {
             </div>
             <h3>Something went wrong</h3>
             <p>${this._escapeHtml(message)}</p>
-            <button class="btn primary" onclick="location.reload()">
+            <button class="btn primary" data-action="reload">
                 <i class="ph ph-arrow-clockwise"></i> Reload Page
             </button>
         `;
+        errorDiv.querySelector('[data-action="reload"]')
+            ?.addEventListener('click', () => location.reload());
         this.elements.list.appendChild(errorDiv);
     },
 
@@ -669,9 +973,13 @@ export const library = {
             const input = document.getElementById('upload-pin-input');
             const confirmBtn = document.getElementById('btn-pin-confirm');
             const cancelBtn = document.getElementById('btn-pin-cancel');
+            const dialog = modal?.querySelector('.confirmation-dialog');
 
-            if (!modal || !input || !form) return reject(new Error('Modal missing'));
+            if (!modal || !input || !form || !confirmBtn || !cancelBtn || !dialog) {
+                return reject(new Error('Modal missing'));
+            }
 
+            const previousFocus = document.activeElement;
             input.value = '';
             modal.classList.remove('hidden');
             input.focus();
@@ -680,7 +988,27 @@ export const library = {
                 modal.classList.add('hidden');
                 form.onsubmit = null;
                 cancelBtn.onclick = null;
-                input.onkeydown = null;
+                dialog.removeEventListener('keydown', handleKeydown);
+                if (previousFocus?.isConnected) previousFocus.focus();
+            };
+
+            const handleKeydown = (event) => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    close();
+                    reject('cancelled');
+                } else if (event.key === 'Tab') {
+                    if (event.shiftKey && document.activeElement === input) {
+                        event.preventDefault();
+                        confirmBtn.focus();
+                    } else if (event.shiftKey && document.activeElement === cancelBtn) {
+                        event.preventDefault();
+                        input.focus();
+                    } else if (!event.shiftKey && document.activeElement === confirmBtn) {
+                        event.preventDefault();
+                        input.focus();
+                    }
+                }
             };
 
             const submit = (e) => {
@@ -693,18 +1021,13 @@ export const library = {
             };
 
             form.onsubmit = submit;
-            
+
             cancelBtn.onclick = () => {
                 close();
                 reject('cancelled');
             };
 
-            input.onkeydown = (e) => {
-                if (e.key === 'Escape') {
-                    close();
-                    reject('cancelled');
-                }
-            };
+            dialog.addEventListener('keydown', handleKeydown);
         });
     },
 
@@ -714,21 +1037,36 @@ export const library = {
         }
     },
 
-    /* === EVENT BINDINGS === */
-
     _bindSearch() {
         if (!this.elements.searchInput) return;
         let timeout;
+        document.addEventListener('keydown', (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+                event.preventDefault();
+                this.elements.searchInput.focus();
+                this.elements.searchInput.select();
+            }
+            if (event.key === 'Escape' && document.activeElement === this.elements.searchInput) {
+                this.elements.searchInput.value = '';
+                this.elements.searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                this.elements.searchInput.blur();
+            }
+        });
         this.elements.searchInput.addEventListener('input', (e) => {
             clearTimeout(timeout);
             const query = e.target.value.trim();
-            
+
             timeout = setTimeout(async () => {
                 if (query === '') {
                     this.renderHome();
                 } else {
+                    this.currentFolder = null;
                     const results = await store.search(query);
                     this._renderBreadcrumbs('Search Results');
+                    const count = document.createElement('span');
+                    count.className = 'search-result-count';
+                    count.textContent = `${results.length} result${results.length === 1 ? '' : 's'}`;
+                    this.elements.filterContainer.appendChild(count);
                     this.renderList(results);
                 }
             }, 300);
@@ -736,22 +1074,29 @@ export const library = {
     },
 
     _bindViewToggles() {
+        this._applyViewLayout(store.state.settings?.layout);
+
         if (this.elements.btnGrid) {
             this.elements.btnGrid.addEventListener('click', () => {
-                this.elements.list.classList.remove('list-view');
-                this.elements.btnGrid.classList.add('active');
-                this.elements.btnList.classList.remove('active');
                 store.updateSetting('layout', 'grid');
+                this._applyViewLayout('grid');
             });
         }
         if (this.elements.btnList) {
             this.elements.btnList.addEventListener('click', () => {
-                this.elements.list.classList.add('list-view');
-                this.elements.btnList.classList.add('active');
-                this.elements.btnGrid.classList.remove('active');
                 store.updateSetting('layout', 'list');
+                this._applyViewLayout('list');
             });
         }
+    },
+
+    _applyViewLayout(layout) {
+        const isList = layout !== 'grid';
+        this.elements.list?.classList.toggle('list-view', isList);
+        this.elements.btnList?.classList.toggle('active', isList);
+        this.elements.btnGrid?.classList.toggle('active', !isList);
+        this.elements.btnList?.setAttribute('aria-pressed', String(isList));
+        this.elements.btnGrid?.setAttribute('aria-pressed', String(!isList));
     },
 
     _bindCacheClear() {
@@ -761,11 +1106,12 @@ export const library = {
                     'Delete all downloaded resources?',
                     async () => {
                         try {
-                            const originalIcon = this.elements.btnClearCache.innerHTML;
                             this.elements.btnClearCache.innerHTML = '<i class="ph ph-spinner ph-spin"></i>';
 
                             await caches.delete('techbros-resources-v1');
-                            localStorage.removeItem('techbros_settings');
+                            await caches.delete('techbros-pinned-v1');
+                            localStorage.removeItem('techbros_pinned');
+                            localStorage.removeItem('techbros_pinned_meta');
                             common.showToast('Cache cleared. Reloading...', 'success');
                             setTimeout(() => location.reload(), 1500);
                         } catch (error) {
