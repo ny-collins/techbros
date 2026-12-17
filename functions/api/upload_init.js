@@ -1,4 +1,5 @@
 import { checkUploadAuth, createUploadToken } from '../_lib/auth.js';
+import { MAX_UPLOAD_BYTES } from '../_lib/limits.js';
 
 const ALLOWED_MIME_TYPES = [
     'application/pdf', 'text/plain', 'text/markdown', 'text/html',
@@ -27,9 +28,8 @@ function validateFile(filename, contentType, contentLength) {
         return { valid: false, error: 'File size required' };
     }
 
-    const MAX_FILE_SIZE = 1024 * 1024 * 1024;
-    if (contentLength > MAX_FILE_SIZE) {
-        return { valid: false, error: 'File size exceeds limit (1GB max)' };
+    if (contentLength > MAX_UPLOAD_BYTES) {
+        return { valid: false, error: 'File size exceeds limit (500MB max)' };
     }
 
     return { valid: true };

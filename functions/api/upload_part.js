@@ -1,4 +1,5 @@
 import { verifyUploadToken } from '../_lib/auth.js';
+import { MAX_PART_BYTES } from '../_lib/limits.js';
 
 export async function onRequestPut({ request, env }) {
     try {
@@ -18,6 +19,14 @@ export async function onRequestPut({ request, env }) {
         if (!partNumber || partNumber < 1 || partNumber > 10000) {
             return new Response(JSON.stringify({ error: 'Invalid parameters' }), {
                 status: 400,
+                headers: { "Content-Type": "application/json" }
+            });
+        }
+
+        const declaredLength = Number(request.headers.get('Content-Length'));
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_PART_BYTES) {
+            return new Response(JSON.stringify({ error: 'Part is too large' }), {
+                status: 413,
                 headers: { "Content-Type": "application/json" }
             });
         }

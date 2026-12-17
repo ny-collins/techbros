@@ -1,6 +1,7 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
+export const MIN_SECRET_LENGTH = 16;
 
 async function sha256(text) {
     return new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text)));
@@ -41,6 +42,11 @@ function unauthorized() {
 export async function checkUploadAuth(request, env) {
     const secret = env.UPLOAD_SECRET;
     if (typeof secret !== 'string' || secret.length === 0) {
+        return notConfigured();
+    }
+
+    if (secret.length < MIN_SECRET_LENGTH) {
+        console.error(`UPLOAD_SECRET is shorter than ${MIN_SECRET_LENGTH} characters; uploads are disabled until a longer secret is set.`);
         return notConfigured();
     }
 

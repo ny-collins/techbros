@@ -1,4 +1,5 @@
 import { verifyUploadToken } from '../_lib/auth.js';
+import { MAX_UPLOAD_BYTES } from '../_lib/limits.js';
 
 export async function onRequestPost({ request, env }) {
     try {
@@ -41,6 +42,14 @@ export async function onRequestPost({ request, env }) {
         const multipartUpload = env.BUCKET.resumeMultipartUpload(key, uploadId);
 
         const object = await multipartUpload.complete(parts);
+
+        if (object.size > MAX_UPLOAD_BYTES) {
+            await env.BUCKET.delete(object.key);
+            return new Response(JSON.stringify({ error: 'File size exceeds limit (500MB max)' }), {
+                status: 413,
+                headers: { "Content-Type": "application/json" }
+            });
+        }
 
         return new Response(JSON.stringify({
             success: true,
