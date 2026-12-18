@@ -34,11 +34,16 @@ global.RTCPeerConnection = jest.fn().mockImplementation(() => ({
     close: jest.fn()
 }));
 
+const turnServer = { urls: 'turn:relay.example:80', username: 'u', credential: 'c' };
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
 describe('P2PService', () => {
     beforeEach(() => {
         p2p.destroy();
         p2p.endSession();
         jest.clearAllMocks();
+        p2p._turnServers = null;
+        global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ iceServers: [turnServer] }) }));
     });
 
     describe('Online Mode', () => {
@@ -47,19 +52,25 @@ describe('P2PService', () => {
             expect(p2p.mode).toBe('online');
         });
 
-        test('uses an app-prefixed 80-bit pairing code', () => {
+        test('uses an app-prefixed 80-bit pairing code', async () => {
             void p2p.init();
+            await settle();
 
             expect(Peer).toHaveBeenCalledWith(
                 expect.stringMatching(/^techbros-airshare-[A-HJ-NP-Z2-9]{16}$/),
                 expect.objectContaining({ config: expect.any(Object) })
             );
+            expect(Peer.mock.calls.at(-1)[1].config.iceServers).toEqual([
+                { urls: 'stun:stun.l.google.com:19302' },
+                turnServer
+            ]);
             expect(security.isValidPairingCode('ABCDEFGHJKLMNPQR')).toBe(true);
             expect(security.isValidPairingCode('1234')).toBe(false);
         });
 
-        test('connects only to a valid app-prefixed pairing code', () => {
+        test('connects only to a valid app-prefixed pairing code', async () => {
             void p2p.init();
+            await settle();
             const peer = Peer.mock.results.at(-1).value;
 
             p2p.connect('abcdefghjklmnpqr');
