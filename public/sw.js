@@ -22,6 +22,10 @@ const OPTIONAL_ASSETS = [
     '/vendor/phosphor/bold.css',
     '/vendor/phosphor/fill.css',
     '/vendor/phosphor/duotone.css',
+    '/vendor/peerjs.min.js',
+    '/vendor/pdf.worker.min.js',
+    '/vendor/phosphor/Phosphor.woff2',
+    '/vendor/phosphor/Phosphor-Duotone.woff2',
     '/fonts/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa0ZL7SUc.woff2',
     '/fonts/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1pL7SUc.woff2',
     '/fonts/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2',
@@ -50,11 +54,14 @@ self.addEventListener('install', event => {
 
                 await cache.addAll(CRITICAL_ASSETS);
 
-                try {
-                    await cache.addAll(OPTIONAL_ASSETS);
+                // One cache.add per asset: cache.addAll is all-or-nothing, so a
+                // single failed file would leave every other optional asset uncached.
+                const results = await Promise.allSettled(OPTIONAL_ASSETS.map(asset => cache.add(asset)));
+                const failed = results.filter(r => r.status === 'rejected').length;
+                if (failed) {
+                    console.warn(`[SW] ${failed} optional asset(s) failed to cache`);
+                } else {
                     console.log('[SW] Optional assets cached successfully');
-                } catch (error) {
-                    console.warn('[SW] Some optional assets failed to cache:', error);
                 }
             })
             .then(() => self.skipWaiting())

@@ -6,11 +6,28 @@ const code = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8'
 let offline;
 let listeners;
 
-function startWorker() {
+let added;
+
+function startWorker(failFor) {
     listeners = {};
+    added = [];
     const self = { addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: () => {}, clients: { claim: () => {} } };
+    const cache = {
+        match: async () => undefined,
+        put: async () => {},
+        keys: async () => [],
+        delete: async () => true,
+        add: async (url) => {
+            if (failFor && url.includes(failFor)) throw new TypeError('network error');
+            added.push(url);
+        },
+        addAll: async (urls) => {
+            if (failFor && urls.some(u => u.includes(failFor))) throw new TypeError('network error');
+            added.push(...urls);
+        }
+    };
     const caches = {
-        open: async () => ({ match: async () => undefined, put: async () => {}, keys: async () => [], delete: async () => true }),
+        open: async () => cache,
         match: async () => undefined,
         keys: async () => [],
         delete: async () => true
@@ -64,5 +81,26 @@ describe('service worker request handling', () => {
         const response = await dispatch('GET', '/api/list');
         expect(response.status).toBe(200);
         expect(await response.text()).toBe('[]');
+    });
+
+    test('keeps installing and caches the other optional assets when one cannot be fetched', async () => {
+        startWorker('pdf.worker');
+        let installing;
+        listeners.install({ waitUntil: (p) => { installing = p; } });
+        await installing;
+        expect(added).toContain('/resources.json');
+        expect(added).toContain('/vendor/phosphor/Phosphor.woff2');
+        expect(added).toContain('/vendor/peerjs.min.js');
+        expect(added).not.toContain('/vendor/pdf.worker.min.js');
+    });
+
+    test('precaches the PDF worker and the icon font so they work offline after one online load', async () => {
+        startWorker();
+        let installing;
+        listeners.install({ waitUntil: (p) => { installing = p; } });
+        await installing;
+        expect(added).toContain('/vendor/pdf.worker.min.js');
+        expect(added).toContain('/vendor/phosphor/Phosphor.woff2');
+        expect(added).toContain('/vendor/phosphor/Phosphor-Duotone.woff2');
     });
 });
