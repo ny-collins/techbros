@@ -33,8 +33,8 @@ function iceServersFor(host, username, credential) {
 
 export async function onRequestGet({ request, env, waitUntil }) {
     const app = appName(env.METERED_APP);
-    const secret = env.METERED_SECRET_KEY;
-    if (!app || typeof secret !== 'string' || secret.length === 0) {
+    const secret = typeof env.METERED_SECRET_KEY === 'string' ? env.METERED_SECRET_KEY.trim() : '';
+    if (!app || secret.length === 0) {
         return json({ error: 'TURN is not configured' }, 503, { 'Cache-Control': 'no-store' });
     }
 

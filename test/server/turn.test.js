@@ -54,6 +54,12 @@ describe('GET /api/turn', () => {
         }
     });
 
+    test('ignores whitespace around the stored secret', async () => {
+        const calls = mockMetered(credentialResponse);
+        await turn({ request, env: { ...env, METERED_SECRET_KEY: '  metered-secret-value\n' } });
+        expect(new URL(calls[0].url).searchParams.get('secretKey')).toBe('metered-secret-value');
+    });
+
     test('never includes the Metered secret in the response', async () => {
         mockMetered(credentialResponse);
         const text = await (await turn({ request, env })).text();
