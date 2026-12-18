@@ -95,7 +95,7 @@ A static single-page application served from Cloudflare Pages, with a small set 
 | Tooling | Node 22.12 or newer, wrangler 4.162 |
 | Libraries | PeerJS, PDF.js, QR code generation, music-metadata, Phosphor icons |
 
-Configuration inputs: `UPLOAD_SECRET` (a Pages secret), `VITE_TURN_*` (TURN settings, compiled into the client bundle). Local preview reads `.env`; the preview bucket is a local simulation under `.wrangler/state` and is empty by design.
+Configuration inputs: `UPLOAD_SECRET` (a Pages secret), `METERED_APP` and `METERED_SECRET_KEY` (Pages secrets used by `/api/turn` to issue short-lived TURN credentials). Local preview reads `.env`; the preview bucket is a local simulation under `.wrangler/state` and is empty by design.
 
 ### 3.3 Server functions
 

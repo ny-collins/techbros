@@ -142,7 +142,7 @@ npm run deploy
 
 - The R2 bucket binding `BUCKET` and bucket name `techbros-uploads` are configured in `wrangler.toml`.
 - Configure `UPLOAD_SECRET` as a Cloudflare Pages secret. Do not commit production secrets or use the example placeholder.
-- `VITE_TURN_*` values are compiled into the public client bundle; they are not secrets. Use short-lived TURN credentials.
+- `METERED_APP` and `METERED_SECRET_KEY` are Pages secrets. `/api/turn` uses them to issue 24-hour TURN credentials; no TURN credential is compiled into the client bundle.
 
 See `.env.example` for the expected variable names. Follow Wrangler's Pages local-development guidance for local secrets.
 
@@ -230,7 +230,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for data flows, endpoint behavi
 - Upload routes fail closed when `UPLOAD_SECRET` is not configured. Multipart upload parts, completion, and abort use a time-limited HMAC token.
 - New Airshare transfers include size and SHA-256 checks, and the recipient must approve incoming files. Older hashless transfers can only be size-checked.
 - The public library does not require reader accounts. Temporary Airshare device names are labels, not verified identities; only accept files from a peer you trust.
-- TURN credential exposure, effective rate limiting, and upload quota enforcement still need attention. See the [remaining work](docs/ARCHITECTURE.md#38-remaining-work-and-validation).
+- Effective rate limiting and upload quota enforcement still need attention. See the [remaining work](docs/ARCHITECTURE.md#38-remaining-work-and-validation).
 
 ## Browser Support
 

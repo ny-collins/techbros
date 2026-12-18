@@ -16,6 +16,9 @@ const STALL_TIMEOUT = 60000;
 const MAX_FILE_SIZE = 500 * 1024 * 1024;
 const MAX_FILE_NAME_LENGTH = 255;
 const PEER_ID_PREFIX = 'techbros-airshare-';
+const TURN_ENDPOINT = '/api/turn';
+const TURN_FETCH_TIMEOUT_MS = 3000;
+const TURN_REUSE_MS = 60 * 60 * 1000;
 const PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PAIRING_CODE_LENGTH = 16;
 const DEVICE_NAME_ADJECTIVES = [
@@ -170,23 +173,12 @@ export class P2PService extends EventTarget {
             : customCode || this._generatePairingCode();
         this.peerId = `${PEER_ID_PREFIX}${this.pairingCode}`;
 
+        let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+        if (typeof fetch === 'function') {
+            iceServers = await this._withTurnServers(iceServers);
+        }
+
         return new Promise((resolve, reject) => {
-            const iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
-            const turnUrl = import.meta.env.VITE_TURN_URL;
-            const turnUsername = import.meta.env.VITE_TURN_USERNAME;
-            const turnCredential = import.meta.env.VITE_TURN_CREDENTIAL;
-            const hasTurnConfig = turnUrl || turnUsername || turnCredential;
-
-            if (turnUrl && turnUsername && turnCredential && /^turns?:/i.test(turnUrl)) {
-                iceServers.push({
-                    urls: turnUrl,
-                    username: turnUsername,
-                    credential: turnCredential
-                });
-            } else if (hasTurnConfig) {
-                console.warn('[PeerJS] Ignoring incomplete or invalid TURN configuration');
-            }
-
             this.peer = new Peer(this.peerId, {
                 debug: 1,
                 secure: true,
@@ -209,6 +201,36 @@ export class P2PService extends EventTarget {
                 this.dispatchEvent(new CustomEvent('error', { detail: { message: 'Connection Error: ' + err.type } }));
             });
         });
+    }
+
+    async _withTurnServers(base) {
+        const now = Date.now();
+        if (this._turnServers && now - this._turnFetchedAt < TURN_REUSE_MS) {
+            return [...base, ...this._turnServers];
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), TURN_FETCH_TIMEOUT_MS);
+        try {
+            const response = await fetch(TURN_ENDPOINT, { signal: controller.signal });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            const servers = (Array.isArray(data?.iceServers) ? data.iceServers : []).filter(server =>
+                typeof server?.urls === 'string' &&
+                /^turns?:/i.test(server.urls) &&
+                typeof server.username === 'string' &&
+                typeof server.credential === 'string'
+            );
+            if (servers.length === 0) throw new Error('no usable TURN servers in the answer');
+            this._turnServers = servers;
+            this._turnFetchedAt = now;
+            return [...base, ...servers];
+        } catch (error) {
+            console.warn('[PeerJS] TURN credentials unavailable; continuing with STUN only:', error.message);
+            return base;
+        } finally {
+            clearTimeout(timer);
+        }
     }
 
     async initManual(isHost) {

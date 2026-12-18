@@ -130,6 +130,8 @@ self.addEventListener('fetch', event => {
         return;
     }
 
+    if (url.pathname === '/api/turn') return;
+
     if (url.pathname.startsWith('/api/') || url.pathname.endsWith('/resources.json')) {
         event.respondWith(handleApiRequest(event.request));
         return;
