@@ -47,7 +47,7 @@
   "scripts": {
     "add": "node scripts/add_resource.js",
     "upload": "node scripts/upload_to_r2.js",
-    "deploy": "node scripts/deploy.js",
+    "deploy": "npm run build && wrangler pages deploy dist --project-name techbros",
     "dev": "vite",
     "dev:preview": "wrangler pages dev dist --port 3000 --r2 BUCKET",
     "build": "vite build && node scripts/update_sw.js",
