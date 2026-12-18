@@ -125,6 +125,8 @@ self.addEventListener('fetch', event => {
 
     if (!url.protocol.startsWith('http')) return;
 
+    if (event.request.method !== 'GET') return;
+
     if (url.pathname.startsWith('/cdn/') || url.pathname.startsWith('/resources/')) {
         event.respondWith(handleResourceRequest(event.request));
         return;
@@ -182,8 +184,15 @@ async function handleApiRequest(request) {
             return cachedResponse;
         }
 
-        return new Response(JSON.stringify([]), {
-            status: 200,
+        if (url.pathname.endsWith('/resources.json')) {
+            return new Response('[]', {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
+        return new Response(JSON.stringify({ error: 'You are offline' }), {
+            status: 503,
             headers: { 'Content-Type': 'application/json' }
         });
     }

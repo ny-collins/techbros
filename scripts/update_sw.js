@@ -38,6 +38,15 @@ if (workerFile) {
     swContent = swContent.replace("'/src/search_worker.js'", `'/assets/${workerFile}'`);
 }
 
+const lazyChunks = assets.filter(f => f.endsWith('.js') && !f.startsWith('main-') && !f.startsWith('search_worker-'));
+const optionalMarker = 'const OPTIONAL_ASSETS = [\n';
+if (!swContent.includes(optionalMarker)) {
+    console.error('❌ Could not find OPTIONAL_ASSETS in dist/sw.js');
+    process.exit(1);
+}
+swContent = swContent.replace(optionalMarker, optionalMarker + lazyChunks.map(f => `    '/assets/${f}',\n`).join(''));
+console.log(`   Precaching ${lazyChunks.length} lazy chunk(s): ${lazyChunks.join(', ') || 'none'}`);
+
 fs.writeFileSync(SW_PATH, swContent);
 
 console.log(`✅ Service Worker updated: ${appVersion}`);
