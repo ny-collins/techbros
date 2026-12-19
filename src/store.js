@@ -598,10 +598,8 @@ class Store {
     }
 
     search(query) {
-        if (!this._searchPending) {
-            this._searchPending = new Map();
-            this._searchSeq = 0;
-        }
+        this._searchPending ??= new Map();
+        this._searchSeq ??= 0;
         return new Promise((resolve) => {
             const sanitizedQuery = security.sanitizeSearchQuery(query);
             if (!sanitizedQuery) {
