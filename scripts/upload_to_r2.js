@@ -75,7 +75,6 @@ const extractCover = async (filePath, filename) => {
 };
 
 async function main() {
-    console.clear();
     console.log(chalk.cyan.bold('☁️  TechBros Smart R2 Uploader'));
     console.log(chalk.gray(`    Target Bucket: ${BUCKET_NAME}`));
     console.log(chalk.gray('    ---------------------------------------\n'));
