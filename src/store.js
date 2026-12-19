@@ -598,6 +598,10 @@ class Store {
     }
 
     search(query) {
+        if (!this._searchPending) {
+            this._searchPending = new Map();
+            this._searchSeq = 0;
+        }
         return new Promise((resolve) => {
             const sanitizedQuery = security.sanitizeSearchQuery(query);
             if (!sanitizedQuery) {
@@ -606,40 +610,66 @@ class Store {
             }
 
             if (typeof Worker === 'undefined') {
-                const lowerQ = sanitizedQuery.toLowerCase();
-                const MAX_DISTANCE = 3;
-
-                const results = this.state.resources.filter(item => {
-                    const title = item.title.toLowerCase();
-
-                    if (title.includes(lowerQ)) return true;
-                    if (item.description && item.description.toLowerCase().includes(lowerQ)) return true;
-
-                    if (lowerQ.length > 2) {
-                        const dist = this._levenshtein(lowerQ, title);
-                        if (dist <= MAX_DISTANCE) return true;
-                    }
-
-                    return false;
-                });
-
-                resolve(results);
+                resolve(this._searchLocal(sanitizedQuery));
                 return;
             }
 
-            if (!this.searchWorker) {
-                this.searchWorker = new Worker(new URL('./search_worker.js', import.meta.url), { type: 'module' });
-            }
-
-            this.searchWorker.postMessage({
+            const worker = this._getSearchWorker();
+            const id = ++this._searchSeq;
+            this._searchPending.set(id, { resolve, query: sanitizedQuery });
+            worker.postMessage({
+                id,
                 query: sanitizedQuery,
                 resources: this.state.resources
             });
-
-            this.searchWorker.onmessage = (e) => {
-                resolve(e.data.results);
-            };
         });
+    }
+
+    _searchLocal(query) {
+        const lowerQ = query.toLowerCase();
+        const MAX_DISTANCE = 3;
+
+        return this.state.resources.filter(item => {
+            const title = item.title.toLowerCase();
+
+            if (title.includes(lowerQ)) return true;
+            if (item.description && item.description.toLowerCase().includes(lowerQ)) return true;
+
+            if (lowerQ.length > 2) {
+                const dist = this._levenshtein(lowerQ, title);
+                if (dist <= MAX_DISTANCE) return true;
+            }
+
+            return false;
+        });
+    }
+
+    // One permanent listener; each answer is matched to its request by id, so
+    // overlapping searches cannot resolve each other's promises.
+    _getSearchWorker() {
+        if (this.searchWorker) return this.searchWorker;
+
+        const worker = new Worker(new URL('./search_worker.js', import.meta.url), { type: 'module' });
+
+        worker.onmessage = (e) => {
+            const pending = this._searchPending.get(e.data?.id);
+            if (!pending) return;
+            this._searchPending.delete(e.data.id);
+            pending.resolve(e.data.results);
+        };
+
+        worker.onerror = () => {
+            // Worker failed: answer every waiting search on the main thread and
+            // start a fresh worker on the next query.
+            const waiting = [...this._searchPending.values()];
+            this._searchPending.clear();
+            this.searchWorker = null;
+            try { worker.terminate(); } catch { /* already gone */ }
+            waiting.forEach(({ resolve, query }) => resolve(this._searchLocal(query)));
+        };
+
+        this.searchWorker = worker;
+        return worker;
     }
 
     _levenshtein(a, b) {

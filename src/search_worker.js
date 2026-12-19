@@ -1,8 +1,8 @@
 self.onmessage = function(e) {
-    const { query, resources } = e.data;
+    const { id, query, resources } = e.data;
 
     if (!query) {
-        self.postMessage({ results: resources });
+        self.postMessage({ id, results: resources });
         return;
     }
 
@@ -24,7 +24,7 @@ self.onmessage = function(e) {
         return false;
     });
 
-    self.postMessage({ results });
+    self.postMessage({ id, results });
 };
 
 function levenshtein(a, b) {

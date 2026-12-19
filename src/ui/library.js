@@ -1052,8 +1052,10 @@ export const library = {
                 this.elements.searchInput.blur();
             }
         });
+        let searchSeq = 0;
         this.elements.searchInput.addEventListener('input', (e) => {
             clearTimeout(timeout);
+            const mySeq = ++searchSeq;
             const query = e.target.value.trim();
 
             timeout = setTimeout(async () => {
@@ -1062,6 +1064,7 @@ export const library = {
                 } else {
                     this.currentFolder = null;
                     const results = await store.search(query);
+                    if (mySeq !== searchSeq) return;
                     this._renderBreadcrumbs('Search Results');
                     const count = document.createElement('span');
                     count.className = 'search-result-count';
