@@ -360,9 +360,9 @@ input[type="checkbox"]:checked {
 }
 .logo { width: 36px; height: 36px; min-width: 36px; filter: drop-shadow(0 0 10px var(--primary-glow)); transition: transform 0.3s; }
 .brand:hover .logo { transform: rotate(10deg); }
-.brand h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; opacity: 1; transition: opacity 0.2s; }
+.brand .brand-title { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; opacity: 1; transition: opacity 0.2s; }
 
-.sidebar.collapsed .brand h1 { opacity: 0; pointer-events: none; }
+.sidebar.collapsed .brand .brand-title { opacity: 0; pointer-events: none; }
 .sidebar.collapsed .brand { justify-content: center; }
 
 .sidebar.collapsed .brand { 
@@ -370,7 +370,7 @@ input[type="checkbox"]:checked {
     justify-content: center; 
     width: 100%;
 }
-.sidebar.collapsed .brand h1 { 
+.sidebar.collapsed .brand .brand-title { 
     display: none; 
 }
 .sidebar.collapsed .logo {
@@ -1381,7 +1381,7 @@ input[type="checkbox"]:checked {
     color: var(--primary); display: flex; align-items: center; justify-content: center;
     font-size: 2rem; margin-bottom: 1rem; border: 1px solid var(--glass-border);
 }
-.role-card h3 { font-size: 1.25rem; margin-bottom: 0.35rem; color: var(--text-main); }
+.role-card .role-card-title { display: block; font-size: 1.25rem; font-weight: 700; margin-bottom: 0.35rem; color: var(--text-main); }
 .role-card p { color: var(--text-muted); font-size: 0.9rem; }
 
 .p2p-panel {
@@ -3017,7 +3017,7 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
     .p2p-role-selection { grid-template-columns: 1fr; gap: 12px; }
     .role-card { min-height: 120px; padding: 1.1rem; display: grid; grid-template-columns: 52px 1fr; column-gap: 0.9rem; text-align: left; }
     .role-card .icon-wrapper { grid-row: span 2; width: 52px; height: 52px; margin: 0; border-radius: 16px; font-size: 1.6rem; }
-    .role-card h3 { align-self: end; font-size: 1.1rem; }
+    .role-card .role-card-title { align-self: end; font-size: 1.1rem; }
     .role-card p { align-self: start; }
     .p2p-panel { padding: 0.9rem; }
     .p2p-panel .p2p-identity-card, .p2p-panel .p2p-card { padding: 1rem; }
@@ -3114,7 +3114,7 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 @media (min-width: 769px) and (max-width: 1024px) {
     .sidebar { width: var(--sidebar-mini); }
     .sidebar .brand { justify-content: center; padding: 0; }
-    .sidebar .brand h1 { display: none; }
+    .sidebar .brand .brand-title { display: none; }
     .sidebar .logo { margin: 0; }
     .sidebar .nav-link { justify-content: center; padding: 12px; }
     .sidebar .nav-link span { display: none; }

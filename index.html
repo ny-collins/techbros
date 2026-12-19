@@ -24,12 +24,12 @@
     <script src="/vendor/peerjs.min.js"></script>
 </head>
 <body>
-    <a href="#main-content" class="skip-link visually-hidden" tabindex="1">Skip to main content</a>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
 
     <div id="splash-screen" role="status" aria-live="polite">
         <div class="splash-content">
             <img src="/favicon.png" alt="TechBros Logo" class="splash-logo">
-            <h1 class="splash-title">TechBros</h1>
+            <div class="splash-title">TechBros</div>
             <p class="splash-tagline">Offline-First Education Platform</p>
             
             <div class="splash-loader">
@@ -59,7 +59,7 @@
             <div class="brand-wrapper">
                 <button id="brand-toggle" class="brand" type="button" aria-label="Toggle Sidebar">
                     <img src="/favicon.png" alt="Logo" class="logo">
-                    <h1>TechBros</h1>
+                    <span class="brand-title">TechBros</span>
                 </button>
                 <button id="sidebar-close" class="btn-icon sidebar-close-btn" aria-label="Close Sidebar">
                     <i class="ph ph-x"></i>
@@ -94,7 +94,8 @@
 
         <div id="sidebar-overlay" class="sidebar-overlay"></div>
 
-        <main id="main-content" class="main-content" role="main" aria-label="Application content">
+        <main id="main-content" class="main-content" aria-label="Application content">
+            <h1 class="visually-hidden">TechBros Library</h1>
             
             <header id="main-header" class="top-bar">
                 <div class="top-bar-left">
@@ -161,12 +162,12 @@
                     <div class="p2p-role-selection">
                         <button id="btn-role-host" class="role-card">
                             <div class="icon-wrapper"><i class="ph ph-qr-code"></i></div>
-                            <h3>Show QR</h3>
+                            <span class="role-card-title">Show QR</span>
                             <p>Display a connection QR for the other device to scan.</p>
                         </button>
                         <button id="btn-role-join" class="role-card">
                             <div class="icon-wrapper"><i class="ph ph-scan"></i></div>
-                            <h3>Scan QR</h3>
+                            <span class="role-card-title">Scan QR</span>
                             <p>Scan the other device's QR. Both devices can share files after connecting.</p>
                         </button>
                     </div>
@@ -273,7 +274,7 @@
                         </div>
                     </div>
 
-                    <div id="transfer-feed" class="transfer-feed">
+                    <div id="transfer-feed" class="transfer-feed" role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages and file transfers">
                         <div class="system-message">Connection established. You can now share files and chat.</div>
                     </div>
 
@@ -417,7 +418,7 @@
                                     <i class="ph-bold ph-share-network"></i>
                                 </div>
                                 <h4>Airshare Transfer</h4>
-                                <p>Share files directly between devices without internet. Transfer large files in seconds.</p>
+                                <p>Share files directly between devices. Works offline on the same Wi-Fi or hotspot, or over the internet. Transfer large files in seconds.</p>
                             </div>
 
                             <div class="feature-card">
@@ -590,7 +591,7 @@
                             <h3>Adding Resources</h3>
                             <p>There are two ways to add resources to your library:</p>
                             <ul>
-                                <li><strong>Cloud Upload:</strong> Requires admin PIN. Contact the administrator to upload files to the cloud library that sync to all devices.</li>
+                                <li><strong>Cloud Upload:</strong> Requires the upload secret. Contact the administrator to upload files to the cloud library that sync to all devices.</li>
                                 <li><strong>Airshare Transfer:</strong> Receive files directly from another device using Airshare. These are stored locally on your device only.</li>
                             </ul>
                         </div>

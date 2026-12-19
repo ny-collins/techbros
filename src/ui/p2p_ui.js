@@ -677,11 +677,9 @@ export const p2pUI = {
         const bubble = document.createElement('div');
         bubble.className = `chat-bubble ${data.isOutgoing ? 'outgoing' : 'incoming'}`;
         const time = new Date(data.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        bubble.setAttribute('role', 'log');
-        bubble.setAttribute('aria-live', 'polite');
-        bubble.setAttribute('aria-label', `${data.isOutgoing ? 'Sent' : 'Received'} message at ${time}`);
 
         bubble.innerHTML = `
+            <span class="visually-hidden">${data.isOutgoing ? 'You sent:' : 'Message received:'}</span>
             <div class="bubble-text">${security.sanitizeText(data.text)}</div>
             <span class="bubble-meta">${time}</span>
         `;
