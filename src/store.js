@@ -128,26 +128,7 @@ class Store {
         const response = await errorHandler.safeFetch(resource.url);
         if (!response.ok) throw new Error(`Download failed: ${response.status} ${response.statusText}`);
 
-        const contentLength = Number(response.headers.get('content-length')) || resource.size || 0;
-        let blob;
-
-        if (progressCallback && response.body?.getReader) {
-            const reader = response.body.getReader();
-            const chunks = [];
-            let received = 0;
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                chunks.push(value);
-                received += value.byteLength;
-                progressCallback(contentLength ? Math.round((received / contentLength) * 100) : 0, received, contentLength);
-            }
-
-            blob = new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
-        } else {
-            blob = await response.blob();
-        }
+        const blob = await this._trackProgress(response, resource.size, progressCallback).blob();
 
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -158,6 +139,33 @@ class Store {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         return blob;
+    }
+
+    // Reports progress while the body flows through, without collecting it in a
+    // JavaScript array first. Cache.put and Response.blob() both consume the
+    // returned stream, so chunks are handed on as they arrive. The percentage is
+    // clamped because Content-Length counts encoded bytes while chunks are decoded.
+    _trackProgress(response, fallbackSize, onProgress) {
+        if (!onProgress || !response.body?.pipeThrough || typeof TransformStream === 'undefined') {
+            return response;
+        }
+
+        const total = Number(response.headers.get('content-length')) || fallbackSize || 0;
+        let received = 0;
+
+        const counter = new TransformStream({
+            transform(chunk, controller) {
+                received += chunk.byteLength;
+                onProgress(total ? Math.min(100, Math.round((received / total) * 100)) : 0, received, total);
+                controller.enqueue(chunk);
+            }
+        });
+
+        return new Response(response.body.pipeThrough(counter), {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers
+        });
     }
 
     _loadRecent() {
@@ -226,24 +234,7 @@ class Store {
                 if (!response.ok) {
                     throw new Error(`Failed to fetch resource for caching: ${response.status} ${response.statusText}`);
                 }
-                let responseToCache = response;
-                if (progressCallback && response.body?.getReader) {
-                    const contentLength = Number(response.headers.get('content-length')) || resource.size || 0;
-                    const reader = response.body.getReader();
-                    const chunks = [];
-                    let received = 0;
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
-                        chunks.push(value);
-                        received += value.byteLength;
-                        progressCallback(contentLength ? Math.round((received / contentLength) * 100) : 0, received, contentLength);
-                    }
-                    responseToCache = new Response(new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' }), {
-                        headers: response.headers
-                    });
-                }
-                await cache.put(resource.url, responseToCache);
+                await cache.put(resource.url, this._trackProgress(response, resource.size, progressCallback));
                 this.state.pinned.push(resourceId);
                 this.state.pinnedMeta[resourceId] = this._pinRecord(resource);
                 this.requestPersistence();
