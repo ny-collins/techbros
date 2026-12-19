@@ -1,10 +1,11 @@
 import fs from 'fs';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '..');
+const ROOT_DIR = process.env.TECHBROS_ROOT || path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const SW_PATH = path.join(DIST_DIR, 'sw.js');
 const PKG_PATH = path.join(ROOT_DIR, 'package.json');
@@ -12,7 +13,28 @@ const PKG_PATH = path.join(ROOT_DIR, 'package.json');
 console.log('🚧 Updating Service Worker assets...');
 
 const pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf-8'));
-const appVersion = `v${pkg.version}-${Date.now().toString().slice(-6)}`;
+
+function listFiles(dir, base = dir) {
+    return fs.readdirSync(dir, { withFileTypes: true })
+        .flatMap(entry => {
+            const full = path.join(dir, entry.name);
+            return entry.isDirectory() ? listFiles(full, base) : [path.relative(base, full)];
+        })
+        .sort();
+}
+
+// The cache name is derived from the content of everything the worker can cache,
+// so an unchanged build keeps its name (and its cache) and any change renames it.
+function contentVersion(workerSource) {
+    const hash = crypto.createHash('sha256');
+    hash.update(workerSource);
+    for (const rel of listFiles(DIST_DIR)) {
+        if (rel === 'sw.js' || rel.endsWith('.gz') || rel.endsWith('.map')) continue;
+        hash.update('\0' + rel.split(path.sep).join('/') + '\0');
+        hash.update(fs.readFileSync(path.join(DIST_DIR, rel)));
+    }
+    return `v${pkg.version}-${hash.digest('hex').slice(0, 10)}`;
+}
 
 const assets = fs.readdirSync(path.join(DIST_DIR, 'assets'));
 const cssFile = assets.find(f => (f.startsWith('main-') || f.startsWith('style-')) && f.endsWith('.css'));
@@ -28,6 +50,7 @@ console.log(`   Found JS: ${jsFile}`);
 console.log(`   Found CSS: ${cssFile}`);
 
 let swContent = fs.readFileSync(SW_PATH, 'utf-8');
+const appVersion = contentVersion(swContent);
 
 swContent = swContent
     .replace("'/src/style.css'", `'/assets/${cssFile}'`)
