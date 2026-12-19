@@ -177,7 +177,7 @@ export const common = {
         const toast = document.createElement('div');
         toast.className = 'toast toast-error toast-retry';
         toast.innerHTML = `
-            <span class="toast-message">${message}</span>
+            <span class="toast-message">${security.sanitizeText(String(message ?? ''))}</span>
             <div class="toast-actions">
                 <button class="btn btn-small btn-retry">Retry</button>
                 <button class="toast-close" aria-label="Close">
@@ -308,7 +308,7 @@ export const common = {
         loader.className = 'loading-state';
         loader.innerHTML = `
             <div class="loading-spinner"></div>
-            <span class="loading-message">${message}</span>
+            <span class="loading-message">${security.sanitizeText(String(message ?? ''))}</span>
         `;
         return loader;
     },

@@ -564,7 +564,7 @@ export const library = {
         const typeName = data.type.toUpperCase();
         const typeSpan = document.createElement('span');
         typeSpan.className = 'resource-meta-type';
-        typeSpan.innerHTML = `<i class="ph ph-file"></i> ${typeName}`;
+        typeSpan.innerHTML = `<i class="ph ph-file"></i> ${security.sanitizeText(typeName)}`;
 
         const sizeSpan = document.createElement('span');
         sizeSpan.className = 'resource-meta-size';

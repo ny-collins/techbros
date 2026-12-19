@@ -58,9 +58,15 @@ export class PDFViewer {
                 <div class="error-state">
                     <i class="ph ph-warning-circle"></i>
                     <p>Failed to load PDF.</p>
-                    <a href="${this.url}" target="_blank" class="btn secondary">Open Externally</a>
                 </div>
             `;
+            const openExternally = document.createElement('a');
+            openExternally.href = this.url;
+            openExternally.target = '_blank';
+            openExternally.rel = 'noopener noreferrer';
+            openExternally.className = 'btn secondary';
+            openExternally.textContent = 'Open Externally';
+            this.container.querySelector('.error-state').appendChild(openExternally);
         }
     }
 
