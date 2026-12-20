@@ -695,7 +695,7 @@ export const library = {
         button.className = 'btn secondary btn-thumbnails';
         button.textContent = `Create thumbnails (${count})`;
         button.addEventListener('click', async () => {
-            const pin = await this.requestPin();
+            const pin = await this._askForSecret();
             if (!pin) return;
 
             button.disabled = true;
@@ -829,7 +829,7 @@ export const library = {
     },
 
     async _uploadFiles(files) {
-        const pin = await this.requestPin();
+        const pin = await this._askForSecret();
         if (!pin) return;
 
         const batch = files.length > 1;
@@ -1071,6 +1071,17 @@ export const library = {
         errorDiv.querySelector('[data-action="reload"]')
             ?.addEventListener('click', () => location.reload());
         this.elements.list.appendChild(errorDiv);
+    },
+
+    // requestPin() rejects with 'cancelled' when the dialog is dismissed.
+    // Callers that treat a dismissal as "do nothing" use this wrapper.
+    async _askForSecret() {
+        try {
+            return await this.requestPin();
+        } catch (error) {
+            if (error === 'cancelled') return null;
+            throw error;
+        }
     },
 
     requestPin() {

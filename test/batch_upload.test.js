@@ -136,6 +136,21 @@ describe('batch upload in the library', () => {
 
         expect(store.uploadResource).not.toHaveBeenCalled();
     });
+
+    test('a dismissed secret prompt (rejects "cancelled") uploads nothing and does not throw', async () => {
+        library.requestPin.mockRejectedValueOnce('cancelled');
+
+        await expect(library._uploadFiles([file('a.pdf')])).resolves.toBeUndefined();
+
+        expect(store.uploadResource).not.toHaveBeenCalled();
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    test('a real prompt failure is still thrown', async () => {
+        library.requestPin.mockRejectedValueOnce(new Error('Modal missing'));
+
+        await expect(library._uploadFiles([file('a.pdf')])).rejects.toThrow('Modal missing');
+    });
 });
 
 describe('batch upload in the store', () => {
