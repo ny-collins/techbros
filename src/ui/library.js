@@ -815,63 +815,136 @@ export const library = {
         this.elements.fileInput.style.display = 'none';
         document.body.appendChild(this.elements.fileInput);
 
+        this.elements.fileInput.multiple = true;
         this.elements.fileInput.addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
+            const files = Array.from(e.target.files || []);
+            if (files.length === 0) return;
 
             try {
-                const pin = await this.requestPin();
-                if (!pin) {
-                    this.elements.fileInput.value = '';
+                await this._uploadFiles(files);
+            } finally {
+                this.elements.fileInput.value = '';
+            }
+        });
+    },
+
+    async _uploadFiles(files) {
+        const pin = await this.requestPin();
+        if (!pin) return;
+
+        const batch = files.length > 1;
+        const uploaded = [];
+        const skipped = [];
+        const failed = [];
+        let stoppedAt = -1;
+
+        for (let index = 0; index < files.length; index++) {
+            const file = files[index];
+
+            // Already in the library (for example, an earlier batch was interrupted).
+            if (batch && store.hasResource(file)) {
+                skipped.push(file.name);
+                continue;
+            }
+
+            const title = batch ? `(${index + 1} of ${files.length}) ${file.name}` : file.name;
+            const modal = this._createProgressModal(title, file.size);
+            document.body.appendChild(modal);
+
+            try {
+                await this._uploadOne(file, pin, modal, batch);
+                uploaded.push(file.name);
+
+                if (batch) {
+                    modal.remove();
+                } else {
+                    this._showUploadSuccess(modal, file.name, file.size);
+                }
+            } catch (error) {
+                modal.remove();
+                if (error === 'cancelled') return;
+
+                console.error(error);
+                if (!batch) {
+                    common.showToast('Upload failed: ' + error.message, 'error');
                     return;
                 }
 
-                const progressModal = this._createProgressModal(file.name, file.size);
-                document.body.appendChild(progressModal);
-
-                const progressCallback = (percent, uploaded, total) => {
-                    const progressBar = progressModal.querySelector('.upload-progress-fill');
-                    const progressText = progressModal.querySelector('.upload-progress-text');
-                    const progressBytes = progressModal.querySelector('.upload-progress-bytes');
-
-                    if (progressBar) progressBar.style.width = `${percent}%`;
-                    if (progressText) progressText.textContent = `${percent}%`;
-                    if (progressBytes) {
-                        const uploadedMB = (uploaded / (1024 * 1024)).toFixed(2);
-                        const totalMB = (total / (1024 * 1024)).toFixed(2);
-                        progressBytes.textContent = `${uploadedMB} MB / ${totalMB} MB`;
-                    }
-                };
-
-                const INSTANT_THRESHOLD = 5 * 1024 * 1024;
-                if (file.size <= INSTANT_THRESHOLD) {
-                    let currentProgress = 0;
-                    const animateInterval = setInterval(() => {
-                        currentProgress += 10;
-                        if (currentProgress <= 90) {
-                            progressCallback(currentProgress, file.size * currentProgress / 100, file.size);
-                        } else {
-                            clearInterval(animateInterval);
-                        }
-                    }, 40);
-                }
-
-                await store.uploadResource(file, pin, progressCallback);
-
-                this._showUploadSuccess(progressModal, file.name, file.size);
-
-                this.renderHome();
-            } catch (err) {
-                const progressModal = document.querySelector('.upload-progress-modal');
-                if (progressModal) progressModal.remove();
-
-                if (err !== 'cancelled') {
-                    console.error(err);
-                    common.showToast('Upload failed: ' + err.message, 'error');
+                failed.push({ name: file.name, message: error.message });
+                // A wrong secret, disabled uploads or a lost connection would fail
+                // every remaining file too, so stop and report.
+                if (error.status === 401 || error.status === 503 || error.status === undefined) {
+                    stoppedAt = index;
+                    break;
                 }
             }
-            this.elements.fileInput.value = '';
-        });
+        }
+
+        if (uploaded.length > 0) this.renderHome();
+        if (batch) this._reportBatch(files.length, uploaded, skipped, failed, stoppedAt);
+    },
+
+    // Uploads one file, showing progress in its modal. A 429 means the upload
+    // limit for the minute was reached, so it waits and tries once more.
+    async _uploadOne(file, pin, modal, batch) {
+        const bar = modal.querySelector('.upload-progress-fill');
+        const text = modal.querySelector('.upload-progress-text');
+        const bytes = modal.querySelector('.upload-progress-bytes');
+
+        const progressCallback = (percent, uploaded, total) => {
+            if (bar) bar.style.width = `${percent}%`;
+            if (text) text.textContent = `${percent}%`;
+            if (bytes) {
+                const uploadedMB = (uploaded / (1024 * 1024)).toFixed(2);
+                const totalMB = (total / (1024 * 1024)).toFixed(2);
+                bytes.textContent = `${uploadedMB} MB / ${totalMB} MB`;
+            }
+        };
+
+        const INSTANT_THRESHOLD = 5 * 1024 * 1024;
+        let animateInterval = null;
+        if (file.size <= INSTANT_THRESHOLD) {
+            let currentProgress = 0;
+            animateInterval = setInterval(() => {
+                currentProgress += 10;
+                if (currentProgress <= 90) {
+                    progressCallback(currentProgress, file.size * currentProgress / 100, file.size);
+                } else {
+                    clearInterval(animateInterval);
+                }
+            }, 40);
+        }
+
+        const options = { patientThumbnail: batch };
+        try {
+            try {
+                return await store.uploadResource(file, pin, progressCallback, options);
+            } catch (error) {
+                if (error.status !== 429) throw error;
+                const hint = modal.querySelector('.upload-hint');
+                if (hint) hint.textContent = 'Upload limit reached. Waiting a minute before trying again...';
+                await new Promise(resolve => setTimeout(resolve, this._uploadRateWait ?? 61000));
+                if (hint) hint.textContent = 'Please wait while your file is being uploaded...';
+                return await store.uploadResource(file, pin, progressCallback, options);
+            }
+        } finally {
+            if (animateInterval) clearInterval(animateInterval);
+        }
+    },
+
+    _reportBatch(total, uploaded, skipped, failed, stoppedAt) {
+        const parts = [`Uploaded ${uploaded.length} of ${total} files`];
+        if (skipped.length) parts.push(`${skipped.length} already in the library`);
+        if (failed.length) parts.push(`${failed.length} failed`);
+        let message = parts.join(', ');
+
+        if (failed.length) message += `. ${failed[0].name}: ${failed[0].message}`;
+        if (stoppedAt >= 0 && stoppedAt < total - 1) {
+            const remaining = total - stoppedAt - 1;
+            message += `. Stopped before the remaining ${remaining} file${remaining === 1 ? '' : 's'}; choose them again to continue.`;
+        }
+
+        common.showToast(message, failed.length ? 'error' : 'success', 8000);
     },
 
     _createProgressModal(filename, fileSize) {

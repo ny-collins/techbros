@@ -332,9 +332,18 @@ class Store {
         }
     }
 
-    async uploadResource(file, pin, progressCallback) {
-        let safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        safeName = safeName.replace(/_+/g, '_').substring(0, 255);
+    // The key a file is stored under: characters the server rejects become "_".
+    _safeName(file) {
+        return file.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/_+/g, '_').substring(0, 255);
+    }
+
+    hasResource(file) {
+        const name = this._safeName(file);
+        return this.state.resources.some(resource => resource.id === name);
+    }
+
+    async uploadResource(file, pin, progressCallback, options = {}) {
+        const safeName = this._safeName(file);
 
         const headers = {
             'X-Custom-Auth': pin,
@@ -347,19 +356,19 @@ class Store {
             ? await this._simpleUpload(file, safeName, pin, progressCallback)
             : await this._multipartUpload(file, safeName, pin, progressCallback);
 
-        await this._attachThumbnail(resource, file, pin);
+        await this._attachThumbnail(resource, file, pin, options.patientThumbnail);
         return resource;
     }
 
     // Best effort: the upload already succeeded, so a thumbnail problem is
     // logged and the card falls back to its icon.
-    async _attachThumbnail(resource, file, pin) {
+    async _attachThumbnail(resource, file, pin, patient = false) {
         if (!canThumbnail(file)) return;
         try {
             const thumbnail = await createThumbnail(file);
             if (!thumbnail) return;
             const key = thumbKeyFor(resource.id);
-            await this._putThumbnail(key, thumbnail, pin);
+            await (patient ? this._putThumbnailPatiently(key, thumbnail, pin) : this._putThumbnail(key, thumbnail, pin));
             resource.thumb = `/cdn/${key}`;
         } catch (error) {
             console.warn('[Store] Thumbnail upload failed:', error);
@@ -432,7 +441,9 @@ class Store {
 
         if (!response.ok) {
             const text = await response.text();
-            throw new Error(text || 'Upload failed');
+            const error = new Error(text || 'Upload failed');
+            error.status = response.status;
+            throw error;
         }
 
         const result = await response.json();
