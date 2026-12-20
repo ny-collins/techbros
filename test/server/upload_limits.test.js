@@ -9,10 +9,13 @@ const headersOf = (map) => ({ get: (name) => (name in map ? map[name] : null) })
 
 describe('upload secret strength', () => {
     test('a secret shorter than the minimum disables uploads', async () => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
         const request = { headers: headersOf({ 'X-Custom-Auth': '1234' }) };
         const result = await checkUploadAuth(request, { UPLOAD_SECRET: '1234' });
         expect(result.ok).toBe(false);
         expect(result.status).toBe(503);
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/shorter than/));
+        errorSpy.mockRestore();
     });
 
     test('a secret of the minimum length is accepted', async () => {

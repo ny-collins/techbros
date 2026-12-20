@@ -67,6 +67,7 @@ describe('GET /api/turn', () => {
     });
 
     test('answers 502 uncached when Metered fails or answers oddly', async () => {
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
         for (const handler of [
             () => new Response('nope', { status: 500 }),
             () => new Response(JSON.stringify({ unexpected: true }), { status: 200 }),
@@ -77,5 +78,7 @@ describe('GET /api/turn', () => {
             expect(response.status).toBe(502);
             expect(response.headers.get('Cache-Control')).toBe('no-store');
         }
+        expect(errorSpy).toHaveBeenCalledTimes(3);
+        errorSpy.mockRestore();
     });
 });

@@ -5,6 +5,9 @@ const PINNED_CACHE = 'techbros-pinned-v1';
 const LEGACY_RESOURCE_CACHE = 'techbros-resources-v1';
 const PINNED_KEY = 'techbros_pinned';
 const PINNED_META_KEY = 'techbros_pinned_meta';
+const UPLOAD_SESSION_KEY = 'techbros_upload_session';
+const UPLOAD_SESSION_MAX_AGE_MS = 5 * 60 * 60 * 1000;
+const UPLOAD_CHUNK_SIZE = 6 * 1024 * 1024;
 
 class Store {
     constructor() {
@@ -382,23 +385,99 @@ class Store {
         return newResource;
     }
 
-    async _multipartUpload(file, safeName, pin, progressCallback) {
-        const CHUNK_SIZE = 6 * 1024 * 1024;
-        const MAX_RETRIES = 3;
+    _uploadBackoff(attempt) {
+        return Math.pow(2, attempt) * 1000;
+    }
 
-        const headers = {
-            'X-Custom-Auth': pin,
-            'Content-Type': 'application/json'
-        };
+    _readUploadSession() {
+        const session = this._readJson(UPLOAD_SESSION_KEY, null);
+        return session && typeof session === 'object' ? session : null;
+    }
 
-        let uploadId = null;
-        let key = safeName;
-        let tokenHeaders = null;
-
+    _saveUploadSession(session) {
         try {
+            localStorage.setItem(UPLOAD_SESSION_KEY, JSON.stringify(session));
+        } catch (error) {
+            console.warn('[Store] Could not save upload progress:', error);
+        }
+    }
+
+    _clearUploadSession() {
+        try {
+            localStorage.removeItem(UPLOAD_SESSION_KEY);
+        } catch {
+            /* storage unavailable */
+        }
+    }
+
+    // A saved session can only be resumed for the same file, split the same way,
+    // while the upload token it holds (valid for 6 hours) is still good.
+    _matchUploadSession(session, file, safeName, chunkSize) {
+        if (!session) return null;
+        const usable = session.key && session.uploadId && session.token && Array.isArray(session.parts);
+        const fresh = Date.now() - Number(session.savedAt) < UPLOAD_SESSION_MAX_AGE_MS;
+        const same = session.name === safeName
+            && session.size === file.size
+            && session.lastModified === file.lastModified
+            && session.chunkSize === chunkSize;
+        return usable && fresh && same ? session : null;
+    }
+
+    async _abortUpload(session) {
+        this._clearUploadSession();
+        if (!session?.key || !session?.uploadId || !session?.token) return;
+        try {
+            await fetch('/api/upload_abort', {
+                method: 'POST',
+                headers: { 'X-Upload-Token': session.token, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: session.key, uploadId: session.uploadId })
+            });
+        } catch (error) {
+            console.warn('[Store] Could not abort upload:', error);
+        }
+    }
+
+    async _httpError(response, fallback) {
+        let message = fallback;
+        try {
+            const body = await response.json();
+            message = body?.error || fallback;
+        } catch {
+            /* body was not JSON */
+        }
+        const error = new Error(message);
+        error.status = response.status;
+        return error;
+    }
+
+    async _multipartUpload(file, safeName, pin, progressCallback) {
+        const chunkSize = this._uploadChunkSize || UPLOAD_CHUNK_SIZE;
+        const stored = this._readUploadSession();
+        const resumed = this._matchUploadSession(stored, file, safeName, chunkSize);
+
+        if (stored && !resumed) await this._abortUpload(stored);
+
+        if (resumed) {
+            try {
+                return await this._runMultipart(file, safeName, pin, progressCallback, chunkSize, resumed);
+            } catch (error) {
+                if (!error.sessionExpired) throw error;
+                await this._abortUpload(resumed);
+            }
+        }
+
+        return this._runMultipart(file, safeName, pin, progressCallback, chunkSize, null);
+    }
+
+    async _runMultipart(file, safeName, pin, progressCallback, chunkSize, resumed) {
+        const MAX_RETRIES = 3;
+        const isPermanent = (status) => status >= 400 && status < 500 && status !== 408 && status !== 429;
+        let session = resumed;
+
+        if (!session) {
             const initResponse = await fetch('/api/upload_init', {
                 method: 'POST',
-                headers: headers,
+                headers: { 'X-Custom-Auth': pin, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     filename: safeName,
                     contentType: file.type,
@@ -406,99 +485,105 @@ class Store {
                 })
             });
 
-            if (!initResponse.ok) {
-                const error = await initResponse.json();
-                throw new Error(error.error || 'Failed to initialize upload');
-            }
+            if (!initResponse.ok) throw await this._httpError(initResponse, 'Failed to initialize upload');
 
             const initData = await initResponse.json();
-            uploadId = initData.uploadId;
-            key = initData.key;
-
             if (!initData.token) {
                 throw new Error('The upload server did not return an upload token');
             }
-            tokenHeaders = {
-                'X-Upload-Token': initData.token,
-                'Content-Type': 'application/json'
+
+            session = {
+                name: safeName,
+                size: file.size,
+                lastModified: file.lastModified,
+                chunkSize,
+                key: initData.key,
+                uploadId: initData.uploadId,
+                token: initData.token,
+                parts: [],
+                savedAt: Date.now()
             };
+            this._saveUploadSession(session);
+        }
 
-            const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
-            const uploadedParts = [];
-            let uploadedBytes = 0;
+        const tokenHeaders = { 'X-Upload-Token': session.token, 'Content-Type': 'application/json' };
+        const completed = new Set(session.parts.map(part => part.partNumber));
+        const totalChunks = Math.ceil(file.size / chunkSize);
+        let uploadedBytes = 0;
 
+        const report = () => {
+            if (progressCallback) {
+                progressCallback(Math.round((uploadedBytes / file.size) * 100), uploadedBytes, file.size);
+            }
+        };
+
+        try {
             for (let partNumber = 1; partNumber <= totalChunks; partNumber++) {
-                const start = (partNumber - 1) * CHUNK_SIZE;
-                const end = Math.min(start + CHUNK_SIZE, file.size);
-                const chunk = file.slice(start, end);
+                const start = (partNumber - 1) * chunkSize;
+                const end = Math.min(start + chunkSize, file.size);
 
+                if (completed.has(partNumber)) {
+                    uploadedBytes += end - start;
+                    report();
+                    continue;
+                }
+
+                const chunk = file.slice(start, end);
                 let attempt = 0;
-                let partUploaded = false;
+                let uploaded = false;
                 let lastError = null;
 
-                while (attempt < MAX_RETRIES && !partUploaded) {
+                while (attempt < MAX_RETRIES && !uploaded) {
                     try {
-                        const partUrl = `/api/upload_part?key=${encodeURIComponent(key)}&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`;
+                        const partUrl = `/api/upload_part?key=${encodeURIComponent(session.key)}&uploadId=${encodeURIComponent(session.uploadId)}&partNumber=${partNumber}`;
 
                         const partResponse = await fetch(partUrl, {
                             method: 'PUT',
                             headers: {
-                                'X-Upload-Token': tokenHeaders['X-Upload-Token'],
+                                'X-Upload-Token': session.token,
                                 'Content-Type': 'application/octet-stream'
                             },
                             body: chunk
                         });
 
-                        if (!partResponse.ok) {
-                            const error = await partResponse.json();
-                            throw new Error(error.error || 'Part upload failed');
-                        }
+                        if (!partResponse.ok) throw await this._httpError(partResponse, 'Part upload failed');
 
                         const partData = await partResponse.json();
-                        uploadedParts.push({
-                            partNumber: partData.partNumber,
-                            etag: partData.etag
-                        });
+                        session.parts.push({ partNumber: partData.partNumber, etag: partData.etag });
+                        this._saveUploadSession(session);
 
                         uploadedBytes += chunk.size;
-                        partUploaded = true;
-
-                        if (progressCallback) {
-                            const progress = Math.round((uploadedBytes / file.size) * 100);
-                            progressCallback(progress, uploadedBytes, file.size);
-                        }
-
+                        uploaded = true;
+                        report();
                     } catch (err) {
                         lastError = err;
                         attempt++;
-
+                        if (isPermanent(err.status)) break;
                         if (attempt < MAX_RETRIES) {
-                            await new Promise(resolve => setTimeout(resolve, Math.pow(2, attempt) * 1000));
+                            await new Promise(resolve => setTimeout(resolve, this._uploadBackoff(attempt)));
                         }
                     }
                 }
 
-                if (!partUploaded) {
-                    throw new Error(`Failed to upload part ${partNumber} after ${MAX_RETRIES} attempts: ${lastError.message}`);
+                if (!uploaded) {
+                    const failure = new Error(`Failed to upload part ${partNumber} after ${attempt} attempt${attempt === 1 ? '' : 's'}: ${lastError.message}`);
+                    failure.status = lastError.status;
+                    failure.phase = 'part';
+                    throw failure;
                 }
             }
 
+            const parts = [...session.parts].sort((a, b) => a.partNumber - b.partNumber);
             const completeResponse = await fetch('/api/upload_complete', {
                 method: 'POST',
                 headers: tokenHeaders,
-                body: JSON.stringify({
-                    key: key,
-                    uploadId: uploadId,
-                    parts: uploadedParts
-                })
+                body: JSON.stringify({ key: session.key, uploadId: session.uploadId, parts })
             });
 
-            if (!completeResponse.ok) {
-                const error = await completeResponse.json();
-                throw new Error(error.error || 'Failed to complete upload');
-            }
+            if (!completeResponse.ok) throw await this._httpError(completeResponse, 'Failed to complete upload');
 
             const result = await completeResponse.json();
+            this._clearUploadSession();
 
             const newResource = {
                 id: result.key,
@@ -515,16 +600,26 @@ class Store {
             return newResource;
 
         } catch (err) {
-            if (uploadId && key && tokenHeaders) {
-                try {
-                    await fetch('/api/upload_abort', {
-                        method: 'POST',
-                        headers: tokenHeaders,
-                        body: JSON.stringify({ key, uploadId })
-                    });
-                } catch (abortErr) {
-                    console.error('Failed to abort upload:', abortErr);
-                }
+            // A resumed upload that the server answers with an error is most likely
+            // gone (token expired, upload aborted): start again from scratch.
+            if (resumed && err.phase === 'part' && err.status !== undefined) {
+                err.sessionExpired = true;
+                throw err;
+            }
+
+            // The server refused this upload outright: discard it.
+            if (isPermanent(err.status)) {
+                await this._abortUpload(session);
+                throw err;
+            }
+
+            // Network failure or server trouble: keep the parts already uploaded.
+            if (this._readUploadSession()) {
+                const interrupted = new Error(
+                    `Upload interrupted after ${session.parts.length} of ${totalChunks} parts. Choose the same file again to resume. (${err.message})`
+                );
+                interrupted.status = err.status;
+                throw interrupted;
             }
             throw err;
         }

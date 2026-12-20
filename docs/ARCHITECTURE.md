@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Project** | TechBros Library (https://techbros.pages.dev) |
-| **Document version** | 4.2-draft (supersedes the v3.0.0 document of 4 February 2026) |
+| **Document version** | 4.3-draft (supersedes the v3.0.0 document of 4 February 2026) |
 | **Maintainer** | Collins |
-| **Last updated** | 15 December 2026 |
-| **Basis** | Repository review and design discussions through 15 December 2026; source facts and remaining work are cross-referenced below. |
+| **Last updated** | 19 December 2026 |
+| **Basis** | Repository review, hardening work and design discussions through 19 December 2026; source facts and remaining work are cross-referenced below. |
 
 ## 0. How to read this document
 
@@ -59,7 +59,7 @@ This document records what exists, what has been decided, and the intended path 
 
 ## 3. Current architecture (AS-BUILT)
 
-State on 15 December 2026, after the changes listed in section 9. The D16 limits (500 MB files, contributor quotas, and an 8 GB ceiling) are decided but not fully enforced in code; see the remaining-work summary and Stage 1.
+State on 19 December 2026, after the changes listed in section 9. The 500 MiB per-file limit of D16 is enforced by the upload endpoints. Contributor quotas and the 8 GB ceiling are decided but not implemented; see the remaining-work summary and Stage 1.
 
 ### 3.1 Overview
 
@@ -88,14 +88,14 @@ A static single-page application served from Cloudflare Pages, with a small set 
 | Layer | Technology |
 |---|---|
 | Client | Vanilla JavaScript (ES modules), Service Worker, IndexedDB, Cache API, WebRTC |
-| Build | Vite (with a compression plugin and public source maps), Babel |
+| Build | Vite (public source maps), Babel; `scripts/update_sw.js` rewrites the service worker after the build |
 | Tests | Jest with two projects: `browser` (jsdom) for client code and `server` (Node) for Functions and end-to-end upload tests |
 | Hosting | Cloudflare Pages and Pages Functions |
 | Storage | Cloudflare R2 (binding `BUCKET`, bucket `techbros-uploads`) |
 | Tooling | Node 22.12 or newer, wrangler 4.162 |
 | Libraries | PeerJS, PDF.js, QR code generation, music-metadata, Phosphor icons |
 
-Configuration inputs: `UPLOAD_SECRET` (a Pages secret), `METERED_APP` and `METERED_SECRET_KEY` (Pages secrets used by `/api/turn` to issue short-lived TURN credentials). Local preview reads `.env`; the preview bucket is a local simulation under `.wrangler/state` and is empty by design.
+Configuration inputs: `UPLOAD_SECRET` (a Pages secret of at least 16 characters; a shorter value makes the upload endpoints answer 503), `METERED_APP` and `METERED_SECRET_KEY` (Pages secrets used by `/api/turn` to issue short-lived TURN credentials). Local preview reads `.env`; the preview bucket is a local simulation under `.wrangler/state` and is empty by design.
 
 ### 3.3 Server functions
 
@@ -103,8 +103,9 @@ Configuration inputs: `UPLOAD_SECRET` (a Pages secret), `METERED_APP` and `METER
 |---|---|
 | `GET /api/list` | Lists every object, following R2 paging. Title is the key without its last extension and with underscores shown as spaces. Type comes from the extension, ignoring case (`docx`, `pptx`, `xlsx` are `document`). `date` is the upload time. Covers are attached by the `.cover.jpg` naming convention. No authentication. |
 | `PUT /api/upload` | Small files (the client uses it up to 10 MB). Requires the secret in `X-Custom-Auth`. Fails closed with 503 when `UPLOAD_SECRET` is unset. Constant-time comparison. Optional `UPLOAD_LIMITER` hook (see D19; the binding cannot be configured on Pages). Validates name, MIME type and size (500 MB). Refuses an existing name with 409. A per-isolate in-memory limiter remains and is ineffective. |
-| `POST /api/upload_init` | Requires the secret, same hook and validation (declared size up to 1 GiB; D16 lowers this to 500 MB, not yet enforced). Refuses an existing name with 409. Returns `uploadId`, `key` and a signed upload token. |
-| `PUT /api/upload_part`, `POST /api/upload_complete`, `POST /api/upload_abort` | Require `X-Upload-Token`, valid for the given key and upload id. They do not accept the secret. Malformed bodies get 400. |
+| `POST /api/upload_init` | Requires the secret, same hook and validation (declared size up to 500 MiB, D16). Refuses an existing name with 409. Returns `uploadId`, `key` and a signed upload token. |
+| `PUT /api/upload_part`, `POST /api/upload_complete`, `POST /api/upload_abort` | Require `X-Upload-Token`, valid for the given key and upload id and for 6 hours. They do not accept the secret. Malformed bodies get 400. A part whose declared length exceeds 16 MiB gets 413. Completion checks the stored size; above 500 MiB it deletes the object and answers 413. |
+| `GET /api/turn` | Issues short-lived TURN credentials for Airshare by calling the Metered REST API with `METERED_APP` and `METERED_SECRET_KEY`, which never reach the browser. Credentials are valid for 24 hours and the browser may reuse an answer for 6 hours. Answers 503 when the secrets are unset and an uncached 502 when Metered fails or answers with an unexpected shape. The client falls back to STUN only when the call fails. |
 | `GET` and `HEAD /cdn/[[path]]` | Reads the R2 object named by the path. Supports `Range` (206, and 416 with the size), conditional requests (304), `Accept-Ranges`, `nosniff`, `Content-Security-Policy: sandbox` for HTML and SVG, and answers 404 for malformed paths. Cache lifetime is one year. |
 
 The key of an object is its sanitised filename. There is no delete, rename or edit endpoint; removal is done in the dashboard or with wrangler. Rules in `public/_headers` do not apply to Functions responses (taken from prior knowledge, see section 8), which is why `/cdn` sets its own headers.
@@ -114,11 +115,12 @@ The key of an object is its sanitised filename. There is no delete, rename or ed
 - **Catalogue.** `store.js` fetches `/api/list` and `/resources.json` (currently an empty array). Both catalogues and both ingestion paths (wrangler scripts and the web uploader) still exist.
 - **Library.** Pinned and recently opened files are distinct from category browsing and the explicit all-files list. The library supports grid/list layouts, file-type categories, sorting, selection/actions, and clearing recent history. Categories are Videos, Audio, Documents (PDF and Office files together), Images and Other. All click handlers are attached from script, because the CSP blocks inline handlers.
 - **Viewers and responsive UI.** PDF.js, native audio/video, and image viewers are loaded as needed. Images can be browsed as a gallery with touch-swipe navigation. The phone layout adapts the library, help/about/export screens, file viewer, and Airshare chat to narrow viewports.
-- **Pinning.** Pinned bytes live in the dedicated cache `techbros-pinned-v1`, which nothing trims. Pinned ids and a record of each pinned resource are kept in `localStorage`. At start-up pins are reconciled with the cache and any copies in the old cache are migrated. Pinned items remain listed when the catalogue is unavailable. Persistent storage is requested on pinning. Clearing data removes both caches and the pin records.
-- **Service worker.** Application shell is precached under a version rewritten at build. Pinned and resource caches are consulted for `/cdn/*`. Range requests on cached files are answered by slicing one stored copy of the file and reusing it across seeks.
-- **Upload.** Files above 10 MB use multipart in 6 MiB parts, one at a time, authorised by the per-upload token. Smaller files use the single request endpoint with the secret.
-- **Search.** A web worker receives the whole resource array on each query (unchanged).
+- **Pinning.** Pinned bytes live in the dedicated cache `techbros-pinned-v1`, which nothing trims. Pinned ids and a record of each pinned resource are kept in `localStorage`. At start-up pins are reconciled with the cache and any copies in the old cache are migrated. Pinned items remain listed when the catalogue is unavailable. Pins and downloads stream through a progress counter instead of being collected in memory, and a pin that fails part-way is not recorded. Persistent storage is requested on pinning. Clearing data removes both caches and the pin records.
+- **Service worker.** The application shell, the lazy-loaded chunks, the PDF worker, PeerJS and the icon fonts are precached at install, one file at a time, so a single failed download does not discard the rest. The cache name is `techbros-app-` plus a content hash computed at build: an unchanged build keeps its cache and any change replaces it. Only `GET` requests are handled; uploads and `/api/turn` go straight to the network, and an offline API request gets 503 (the catalogue falls back to an empty list). Pinned and resource caches are consulted for `/cdn/*`. Range requests on cached files are answered by slicing one stored copy of the file and reusing it across seeks.
+- **Upload.** Files above 10 MB use multipart in 6 MiB parts, one at a time, authorised by the per-upload token. Finished parts are saved in `localStorage`; if the connection drops, choosing the same file again within 5 hours uploads only the missing parts, and a saved upload the server no longer recognises is aborted and restarted. Smaller files use the single request endpoint with the secret.
+- **Search.** A web worker receives the whole resource array on each query. Each query carries an id and answers are matched by id, so overlapping queries cannot receive each other's results; if the worker fails, the query is answered on the main thread.
 - **IndexedDB (`db.js`).** Used only for P2P transfer chunks, read back in order through a real streaming generator that reports a missing chunk.
+- **Response headers.** `public/_headers` sets a CSP that allows scripts only from this origin (no inline code or eval) and network connections only to this origin and `*.peerjs.com`; fonts are self-hosted. A test parses the file and fails if these are widened. Inline `style` attributes still require `style-src 'unsafe-inline'`.
 
 ### 3.5 Peer-to-peer
 
@@ -141,7 +143,7 @@ Files up to 100 chunks (6.4 MB) are assembled in memory and larger ones through 
 
 ### 3.6 Tests
 
-Two Jest projects: `browser` (jsdom, with `test/setup.js`) and `server` (Node, under `test/server/`), which runs the Functions, a full client-to-server multipart upload, the `/cdn` behaviour and the upload tokens. The 15 December 2026 run passed 20 suites and 207 tests. Verification scripts used during development (receive-race and delivery simulations, with fake database and bucket) are not part of the repository.
+Two Jest projects: `browser` (jsdom, with `test/setup.js`) and `server` (Node, under `test/server/`), which runs the Functions, a full client-to-server multipart upload, the `/cdn` behaviour, the upload tokens, the response headers and the build script that names the service worker cache. Run `npm test` for the current result; the 19 December 2026 run before the resumable-upload tests were added passed 31 suites and 266 tests. Verification scripts used during development (receive-race and delivery simulations, with fake database and bucket) are not part of the repository.
 
 ### 3.7 Differences from the original v3.0.0 document
 
@@ -157,11 +159,11 @@ The following items are not represented as completed merely because their code p
 
 | Priority | Remaining work | Current status |
 |---|---|---|
-| Before relying on Airshare broadly | Verify online QR pairing (single scan), offline two-QR pairing, bidirectional chat and file transfer, reject/cancel paths, camera permissions, and large transfers on real Android, iOS, and desktop devices. | Implemented paths; automated tests exist, but real-device end-to-end coverage is still needed. |
-| Upload correctness and abuse resistance | Align the multipart endpoint's 1 GiB limit with the decided 500 MB limit; verify the stored R2 size at completion; enforce contributor quotas and daily limits; configure effective failed-attempt rate limiting for the deployed Pages project. | The small-file route currently caps at 500 MB, while multipart initialization still allows 1 GiB. Contributor quotas and D1-backed limits are not implemented. |
+| Before relying on Airshare broadly | Verify offline two-QR pairing, reject/cancel paths, camera permissions and large transfers on real Android, iOS and desktop devices. | Online pairing, chat, file transfer and emoji were verified between two devices on different networks on 19 December 2026. The remaining paths have automated tests only. |
+| Upload correctness and abuse resistance | Enforce contributor quotas and daily limits; configure effective failed-attempt rate limiting for the deployed Pages project. | The 500 MiB file cap (at init and at completion), the 16 MiB part cap and the 16-character minimum secret are enforced. Contributor quotas and D1-backed limits are not implemented. |
 | Stable catalog and ownership | Add D1 metadata with immutable file IDs, contributor/device tokens, invites, soft removal, and a migration/alias strategy for existing filename-keyed R2 objects. | Proposed in section 5; not started. |
-| Offline and reliability hardening | Correct the service worker's non-GET/API fallback and cache behavior, make multipart uploads resumable, and address the search worker's per-query handler replacement. | Open defects R4-R6 in section 4. |
-| Security and operations | Remove long-lived TURN credentials from the public bundle; review deployed response headers/CSP and dependency advisories; confirm upload-secret provisioning and rotation. | Open findings S1/S4; some hardening depends on the eventual server/data model. |
+| Offline and reliability hardening | Check the offline library on real devices after each deploy: load online once, reload, then go offline. | R4 to R6 (service worker, resumable uploads, search worker) are fixed and tested. |
+| Security and operations | Delete the retired static TURN credential in the Metered dashboard; re-run `npm audit` after jest updates its glob range; confirm upload-secret rotation. | TURN credentials come from `/api/turn` and the CSP is narrowed. 18 moderate, dev-only advisories remain (glob and minimatch inside jest); jest 30.5 depends on glob ^13, below the fixed versions, so they need an upstream release. |
 | Product and policy decisions | Decide whether removed files remain openable from existing pins; document copyright, takedown, acceptable-use, and personal-data handling; decide whether course/unit organization or restricted collections are needed. | Open decisions O8, O15; course organization and restricted collections are deferred. |
 
 ### 3.9 Repository layout
@@ -187,18 +189,21 @@ Severity is the effect on advertised behaviour or security. "By reading" means f
 | F6 | Metadata | Titles cut at the first dot, `&amp;` shown in titles, no date on cloud files, Office files under "Other", extension matching case-sensitive, silent overwrites, list capped at 1,000 objects. | Medium | Fixed. Remaining root cause: the filename is the identity (Stage 1). |
 | F7 | UI | Inline click handlers blocked by the CSP. | Medium | Fixed |
 | F8 | UI | The upload secret input accepted only 4 characters. | Medium | Fixed |
-| S1 | Auth | Default PIN `1234`, non-constant-time comparison, no rate limiting, secret accepted by five endpoints. | High | Mostly fixed: default removed, constant-time comparison, secret accepted only by init and the small-file endpoint (D18). Open: failed-attempt lockout (D19, Stage 4). The production secret must be a long random value; a 4-digit secret remains guessable. |
+| S1 | Auth | Default PIN `1234`, non-constant-time comparison, no rate limiting, secret accepted by five endpoints. | High | Mostly fixed: default removed, constant-time comparison, secret accepted only by init and the small-file endpoint (D18), and a secret shorter than 16 characters disables uploads. Open: failed-attempt lockout (D19, Stage 4). |
 | S2 | P2P | Pairing codes now have 80 bits of cryptographic randomness and an Airshare-specific peer-ID prefix. | High | Fixed for new transfers: recipients must accept each incoming file; pending prompts expire and are rejected if the connection is lost. |
 | S3 | P2P | New transfers require a sender hash and are size/hash checked before delivery; legacy hashless transfers are size-checked only. Hashing still reads the whole file into memory. | Medium | Partly fixed; bounded-memory hashing remains open |
-| S4 | Misc | TURN credentials in the public bundle; unescaped download attribute; HTML and SVG served same-origin without a CSP; malformed paths threw; no list paging; untriaged npm advisories. | Medium | Partly fixed (attribute, `/cdn` headers, malformed paths, paging). Open: TURN credentials, advisories. |
+| S4 | Misc | TURN credentials in the public bundle; unescaped download attribute; HTML and SVG served same-origin without a CSP; malformed paths threw; no list paging; untriaged npm advisories. | Medium | Fixed except the advisories: TURN credentials left the bundle, `/cdn` sets its own headers, `connect-src` is limited to this origin and PeerJS, and remaining `innerHTML` text is escaped. Open: 18 moderate dev-only advisories awaiting a jest release. |
 | R1 | P2P | Race between chunk flushing and finalisation (files over about 3 MB arrived empty or truncated). Reproduced in simulation. | High | Fixed |
 | R2 | P2P | Transfer ids could collide for different file contents with identical names, sizes, and modification times. | Low | Fixed by using the file hash in the transfer id |
 | R3 | P2P | The sender reported completion when data was queued; cancel only removed the bubble; heartbeat never checked; no flow control. | Medium | Fixed; regression tests pass. Real-browser confirmation pending. |
-| R4 | Upload | Parts are sequential and not resumable; declared length is not verified against the stored object. | Low | Open |
-| R5 | Search | The worker's `onmessage` is reassigned per query. | Low | Open |
-| R6 | Service worker | Offline `/api/*` fallback returns `200 []` for every method; `cache.put` attempted for non-GET requests; lazy chunks cached only after online use. | Medium | Open |
+| R4 | Upload | Parts were sequential and not resumable; declared length was not verified against the stored object. | Low | Fixed: completion verifies the stored size and an interrupted upload resumes from its saved parts (tests). Parts are still sent one at a time. |
+| R5 | Search | The worker's `onmessage` was reassigned per query, so overlapping queries could receive each other's results. | Low | Fixed: answers are matched to queries by id (tests). |
+| R6 | Service worker | Offline `/api/*` fallback returned `200 []` for every method; `cache.put` was attempted for non-GET requests; lazy chunks were cached only after online use. | Medium | Fixed (tests). |
 | R7 | Structure | MIME allowlist duplicated in three files; two catalogues and two ingestion paths; hard-coded version string in `clearOldCache`. | Low | Open |
 | R8 | P2P | After an integrity failure the receiver kept the chunks, so a retry sent nothing and hung. | Medium | Fixed |
+| R9 | Client | Downloads and pins collected whole files in a JavaScript array before storing them. | Medium | Fixed: the body streams through a progress counter into the cache or a Blob (tests). |
+| R10 | Service worker | Each build renamed the app cache, so every deploy emptied it and offline use failed until a second online visit. | Medium | Fixed: the cache name is a content hash and the PDF worker and icon fonts are precached (tests). |
+| R11 | Accessibility | The skip link stayed invisible when focused, the page had two `h1` elements, a heading sat inside a button, and every chat bubble was its own live region. | Low | Fixed; the HTML structure is checked by tests. |
 
 ## 5. Target architecture (PROPOSED unless marked)
 
@@ -371,18 +376,18 @@ The pairing modes implement D5. Remaining reliability and hardening work is:
 2. The 80-bit pairing code, Airshare-specific peer-ID prefix, and accept/reject prompt before bytes are stored are implemented.
 3. New transfers are verified before delivery. Move hashing to a streaming or bounded-memory approach; legacy hashless peers remain size-only.
 4. Both online one-scan and offline offer/answer QR flows are implemented. Verify the complete flows between real devices.
-5. Take TURN credentials out of the public bundle (short-lived credentials issued by a Function).
+5. Done: TURN credentials are issued by `/api/turn` and are no longer in the bundle. The retired static credential must still be deleted in the Metered dashboard (maintainer action).
 
 ### 5.8 Stages
 
 | Stage | Content | Status |
 |---|---|---|
-| 0. Stabilise | F1, F3, F4, F5, F6 (symptoms), F7, F8, R1, R3, R8, S1 (mostly), upload tokens, tests, toolchain update, and responsive UI work. | Code changes complete; real-device Airshare and real-R2 checks remain. R4-R6 and other hardening items remain open. |
+| 0. Stabilise | F1, F3, F4, F5, F6 (symptoms), F7, F8, R1, R3, R4 to R6, R8 to R11, S1 (mostly), S4, upload tokens, tests, toolchain update, and responsive UI work. | Code changes complete; real-device offline-QR and real-R2 checks remain. |
 | 1. Data model and server | D1 schema, new endpoints, invites and contributors, soft removal, enforcement of D16 limits. Serve old objects through an alias until migrated. | Not started. Blocked on O8 to O13 where marked open. |
 | 2. Client migration | Re-key client by file ID, new pin store, migration of existing pins. | Not started |
 | 3. Invite UI and contributor experience | Redeem flow, token handling, recovery flow, own-file management. | Not started |
-| 4. Hardening | Failed-attempt lockout with D1 counters (D19), response headers on Functions, CSP review, dependency triage. | Not started |
-| 5. P2P | Validate completed online/offline QR and transfer paths; bounded-memory hashing; TURN credential handling. | Core paths implemented; device validation and hardening remain. |
+| 4. Hardening | Failed-attempt lockout with D1 counters (D19), response headers on Functions. | CSP narrowed and dependency triage done (section 3.8). Lockout not started. |
+| 5. P2P | Validate offline QR and transfer paths on real devices; bounded-memory hashing. | TURN credentials are issued by a Function; online pairing verified once. Hashing and offline QR remain. |
 
 Migration of existing objects: for each R2 object, assign an ID, copy the bytes to the new key (R2 has no rename), insert the `files` row, and keep an alias from the legacy filename path to the new ID for a transition period. The client detects legacy pins by URL and re-pins under the new ID. Copying doubles the stored bytes until the legacy objects are deleted. Because R2 bills the average of each day's peak storage, do the copy and the deletion within a day or two, and check the bucket's size first so the peak stays under the ceiling.
 
@@ -444,6 +449,7 @@ Not checked in this session, and stated from prior knowledge: `_headers` rules a
 
 | Date | Change |
 |---|---|
+| 17 to 19 December 2026 | Repository review and hardening. Upload size caps enforced at init, per part and at completion, and a 16-character minimum secret; `/api/turn` replaces the TURN credential in the bundle; service worker fixes (non-GET requests, offline API answers, precached lazy chunks, PDF worker and icon fonts, per-asset install, content-hash cache name); streamed downloads and pins; search answers matched by id; narrower CSP and escaped `innerHTML` text; accessibility fixes; resumable multipart uploads; dev-dependency advisories reduced from 22 to 18; compression plugin removed; test output silenced; Airshare verified once between two devices on different networks. |
 | 15 December 2026 | PDF.js upgraded; Airshare redesigned around online QR-first pairing with a typed-code fallback and a separate two-way offline QR flow; temporary device names, chat/file-sharing UI and transfer acceptance; image-gallery navigation and recent-history clearing; mobile and desktop responsive refinements, including viewer and connected-chat viewport fit. Last verified locally at 320px, 390px, and desktop width; live peer-to-peer validation remains pending. |
 | 29 November 2026 | Pinning rebuilt (dedicated cache, metadata, reconciliation, persistent storage); `/cdn` range, conditional and HEAD support with response hardening; service worker range handling; metadata fixes (titles, dates, categories, case-insensitive types, paging, no silent overwrite); delivery confirmation, real cancel, flow control, dead-peer detection and truthful UI in P2P; receive-race fix; signed per-upload tokens (D18); optional rate-limit hook; Jest split into browser and server projects with end-to-end upload, `/cdn` and token tests; wrangler 4.162 and Node 22.12 (D20). The `ratelimits` binding was tried and rejected by wrangler for Pages projects (D19). |
 | 13 November 2026 | Patch `stage0a`: shared upload authentication helper that refuses uploads when `UPLOAD_SECRET` is unset (removes the `1234` default) and compares in constant time; error details no longer returned from upload functions; `db.getFileChunkStream` rewritten as a real streaming generator and the receive path made pull-based with a missing-chunk check (F1); chat bubble ordering fix (F3); inline click handlers replaced (F7); regression tests `db_stream` and `upload_auth` added. |

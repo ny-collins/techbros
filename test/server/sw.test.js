@@ -36,7 +36,8 @@ function startWorker(failFor) {
         if (offline) throw new TypeError('offline');
         return new Response('ok');
     };
-    new Function('self', 'caches', 'fetch', code)(self, caches, fetchStub);
+    const quiet = { log() {}, info() {}, warn() {}, error() {} };
+    new Function('self', 'caches', 'fetch', 'console', code)(self, caches, fetchStub, quiet);
 }
 
 function dispatch(method, url) {

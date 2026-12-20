@@ -103,6 +103,7 @@ describe('P2P Transfer Logic', () => {
         const file = new File(['test content'], 'test.txt', { type: 'text/plain' });
         const errorSpy = jest.fn();
         sender.addEventListener('error', errorSpy);
+        const logSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
         integrity.calculateFileHash.mockRejectedValueOnce(new Error('crypto unavailable'));
 
         await sender.sendFile(file);
@@ -111,5 +112,7 @@ describe('P2P Transfer Logic', () => {
         expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
             detail: expect.objectContaining({ message: expect.stringMatching(/verify/i) })
         }));
+        expect(logSpy).toHaveBeenCalled();
+        logSpy.mockRestore();
     });
 });

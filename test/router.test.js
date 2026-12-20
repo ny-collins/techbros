@@ -22,6 +22,7 @@ describe('Router navigation', () => {
         };
         router.p2pUI = p2pUI;
         router.onViewChange = jest.fn();
+        window.scrollTo = jest.fn();
     });
 
     afterEach(() => {

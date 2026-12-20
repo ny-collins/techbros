@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node Version](https://img.shields.io/badge/node-%3E%3D22.12.0-brightgreen)](package.json)
-[![Tests](https://img.shields.io/badge/tests-207%20passing-success)](test/)
+[![Tests](https://img.shields.io/badge/tests-passing-success)](test/)
 
 TechBros Library is an offline-first Progressive Web App for finding, pinning, viewing, and sharing educational resources. Cloudflare Pages and R2 provide the public library, while Airshare lets nearby devices share files directly.
 
@@ -192,7 +192,7 @@ npm run test:watch
 npm run test:coverage
 ```
 
-The suite is split into browser/JSDOM and Node/server projects. The latest recorded run passed 20 suites and 207 tests.
+The suite is split into browser/JSDOM and Node/server projects. Run `npm test` for the current result.
 
 **Coverage includes:**
 
@@ -275,9 +275,9 @@ For issues, feature requests, or questions:
 ## Remaining Work
 
 - Validate online and offline QR pairing, camera permissions, chat, and bidirectional transfers on real phones and desktop browsers.
-- Align multipart upload's current 1 GiB initialization limit with the intended 500 MB cap; add effective rate limiting and enforce storage quotas.
+- Add effective rate limiting for failed upload attempts and enforce per-contributor storage quotas. The 500 MiB per-file cap is already enforced.
 - Design and implement the proposed stable file IDs, D1 catalog, contributor invites, and removal/migration flow.
-- Address service-worker method/fallback behavior, resumable cloud uploads, bounded-memory transfer hashing, and TURN credential exposure.
+- Move Airshare transfer hashing to a bounded-memory approach, and re-check dependency advisories when jest updates its glob range.
 - Decide how removed-but-pinned files should behave, and document copyright, takedown, and personal-data policies.
 
 These are tracked with status and context in the [architecture document](docs/ARCHITECTURE.md#38-remaining-work-and-validation). Course-based organization and restricted collections remain deferred until needed.
