@@ -19,19 +19,22 @@ export async function onRequestGet({ env }) {
   try {
     const objects = await listAll(env.BUCKET);
 
-    const covers = new Set(objects.filter(o => o.key.endsWith('.cover.jpg')).map(o => o.key));
+    const sidecars = new Set(objects.map(o => o.key));
+    const isSidecar = (key) => key.endsWith('.cover.jpg') || key.endsWith('.thumb.webp');
 
     const resources = objects
-      .filter(item => !item.key.endsWith('.cover.jpg'))
+      .filter(item => !isSidecar(item.key))
       .map(item => {
         const coverKey = `${item.key}.cover.jpg`;
+        const thumbKey = `${item.key}.thumb.webp`;
 
         return {
           id: item.key,
           title: titleFromKey(item.key),
           type: determineType(item.key),
           url: `/cdn/${item.key}`,
-          cover: covers.has(coverKey) ? `/cdn/${coverKey}` : null,
+          cover: sidecars.has(coverKey) ? `/cdn/${coverKey}` : null,
+          thumb: sidecars.has(thumbKey) ? `/cdn/${thumbKey}` : null,
           size: item.size,
           date: item.uploaded,
           isCloud: true

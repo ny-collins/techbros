@@ -11,6 +11,9 @@ export class SnowSystem {
   }
 
   init() {
+    // Respect the visitor's request for less motion: no canvas, no animation.
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'snow-canvas';
     this.ctx = this.canvas.getContext('2d');
@@ -56,7 +59,8 @@ export class SnowSystem {
   }
 
   resume() {
-    if (this.canvas) this.canvas.style.display = 'block';
+    if (!this.canvas) return;
+    this.canvas.style.display = 'block';
     if (!this.animationFrameId) {
         this.loop();
     }

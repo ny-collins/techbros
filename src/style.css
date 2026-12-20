@@ -743,6 +743,10 @@ input[type="checkbox"]:checked {
     flex-shrink: 0;
 }
 
+.breadcrumb .btn-thumbnails {
+    margin-left: auto;
+}
+
 .breadcrumb-item {
     cursor: pointer;
     transition: color 0.2s;

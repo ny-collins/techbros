@@ -1,6 +1,7 @@
 import { store } from '../store.js';
 import { common } from './common.js';
 import { security } from '../utils/security.js';
+import { SMALL_IMAGE_BYTES, needsThumbnail } from '../thumbnail.js';
 
 export const library = {
     elements: {
@@ -391,6 +392,9 @@ export const library = {
         nav.appendChild(separator);
         nav.appendChild(current);
 
+        const missing = folderName === 'image' ? store.getResources().filter(needsThumbnail).length : 0;
+        if (missing > 0) nav.appendChild(this._createThumbnailButton(missing));
+
         this.elements.filterContainer.appendChild(nav);
     },
 
@@ -528,12 +532,18 @@ export const library = {
 
         const iconDiv = document.createElement('div');
         iconDiv.className = 'card-icon';
-        if (data.type === 'image' && data.url) {
+        // A large library image without a thumbnail would be downloaded and decoded
+        // in full just to fill 56 px, so it shows its icon until one exists.
+        const previewable = data.thumb || !data.isCloud || !(Number(data.size) > SMALL_IMAGE_BYTES);
+        if (data.type === 'image' && data.url && previewable) {
             const thumbnail = document.createElement('img');
             thumbnail.className = 'resource-thumbnail';
-            thumbnail.src = data.url;
+            thumbnail.src = data.thumb || data.url;
             thumbnail.alt = '';
+            thumbnail.width = 56;
+            thumbnail.height = 56;
             thumbnail.loading = 'lazy';
+            thumbnail.decoding = 'async';
             thumbnail.addEventListener('error', () => {
                 thumbnail.remove();
                 iconDiv.innerHTML = this._getIconForType(data.type);
@@ -677,6 +687,30 @@ export const library = {
             stats[this._categoryOfResource(r)]++;
         });
         return stats;
+    },
+
+    _createThumbnailButton(count) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn secondary btn-thumbnails';
+        button.textContent = `Create thumbnails (${count})`;
+        button.addEventListener('click', async () => {
+            const pin = await this.requestPin();
+            if (!pin) return;
+
+            button.disabled = true;
+            try {
+                const summary = await store.generateThumbnails(pin, ({ done, failed, total }) => {
+                    button.textContent = `Creating thumbnails ${done + failed} of ${total}`;
+                });
+                const skipped = summary.failed ? `, ${summary.failed} skipped` : '';
+                common.showToast(`Created ${summary.done} thumbnail${summary.done === 1 ? '' : 's'}${skipped}`, summary.failed ? 'info' : 'success');
+            } catch (error) {
+                common.showToast(error.message || 'Could not create thumbnails', 'error');
+            }
+            this.renderFolder('image');
+        });
+        return button;
     },
 
     renderList(resources) {

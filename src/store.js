@@ -1,5 +1,6 @@
 import { security } from './utils/security.js';
 import { errorHandler } from './utils/errorHandler.js';
+import { canThumbnail, createThumbnail, needsThumbnail, thumbKeyFor } from './thumbnail.js';
 
 const PINNED_CACHE = 'techbros-pinned-v1';
 const LEGACY_RESOURCE_CACHE = 'techbros-resources-v1';
@@ -342,11 +343,79 @@ class Store {
 
         const MULTIPART_THRESHOLD = 10 * 1024 * 1024;
 
-        if (file.size <= MULTIPART_THRESHOLD) {
-            return await this._simpleUpload(file, safeName, pin, progressCallback);
-        } else {
-            return await this._multipartUpload(file, safeName, pin, progressCallback);
+        const resource = file.size <= MULTIPART_THRESHOLD
+            ? await this._simpleUpload(file, safeName, pin, progressCallback)
+            : await this._multipartUpload(file, safeName, pin, progressCallback);
+
+        await this._attachThumbnail(resource, file, pin);
+        return resource;
+    }
+
+    // Best effort: the upload already succeeded, so a thumbnail problem is
+    // logged and the card falls back to its icon.
+    async _attachThumbnail(resource, file, pin) {
+        if (!canThumbnail(file)) return;
+        try {
+            const thumbnail = await createThumbnail(file);
+            if (!thumbnail) return;
+            const key = thumbKeyFor(resource.id);
+            await this._putThumbnail(key, thumbnail, pin);
+            resource.thumb = `/cdn/${key}`;
+        } catch (error) {
+            console.warn('[Store] Thumbnail upload failed:', error);
         }
+    }
+
+    async _putThumbnail(key, blob, pin) {
+        const response = await fetch(`/api/upload?filename=${encodeURIComponent(key)}`, {
+            method: 'PUT',
+            headers: { 'X-Custom-Auth': pin, 'Content-Type': 'image/webp' },
+            body: blob
+        });
+        // 409 means the thumbnail is already there.
+        if (response.ok || response.status === 409) return;
+        const error = new Error(await response.text().catch(() => '') || 'Thumbnail upload failed');
+        error.status = response.status;
+        throw error;
+    }
+
+    async _putThumbnailPatiently(key, blob, pin) {
+        try {
+            await this._putThumbnail(key, blob, pin);
+        } catch (error) {
+            if (error.status !== 429) throw error;
+            // The upload endpoint allows a limited number of requests a minute.
+            await new Promise(resolve => setTimeout(resolve, this._thumbnailRateWait ?? 61000));
+            await this._putThumbnail(key, blob, pin);
+        }
+    }
+
+    // Creates thumbnails for images uploaded before thumbnails existed.
+    async generateThumbnails(pin, onProgress) {
+        const pending = this.state.resources.filter(needsThumbnail);
+        const summary = { done: 0, failed: 0, total: pending.length };
+
+        for (const resource of pending) {
+            try {
+                const response = await fetch(resource.url);
+                if (!response.ok) throw new Error(`Could not read ${resource.id}`);
+                const thumbnail = await createThumbnail(await response.blob());
+                if (!thumbnail) throw new Error(`Could not create a thumbnail for ${resource.id}`);
+
+                const key = thumbKeyFor(resource.id);
+                await this._putThumbnailPatiently(key, thumbnail, pin);
+                resource.thumb = `/cdn/${key}`;
+                summary.done++;
+            } catch (error) {
+                // A wrong secret or disabled uploads will fail every file: stop.
+                if (error.status === 401 || error.status === 503) throw error;
+                console.warn('[Store] Thumbnail skipped:', error);
+                summary.failed++;
+            }
+            onProgress?.({ ...summary });
+        }
+
+        return summary;
     }
 
     async _simpleUpload(file, safeName, pin, progressCallback) {
