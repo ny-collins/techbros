@@ -23,6 +23,8 @@ export const library = {
         this.viewer = viewer;
         this.router = router;
 
+        this._bindMenuDismissal();
+        this._bindHistory();
         this._bindSearch();
         this._bindViewToggles();
         this._bindCacheClear();
@@ -82,6 +84,32 @@ export const library = {
             ? this._sortResources(store.getResources().filter(item => item.type === 'image'))
             : undefined;
         this.viewer.open(resource, this.router, imageGallery);
+    },
+
+    _closeMenus(except = null) {
+        document.querySelectorAll('.resource-actions-menu.open').forEach((menu) => {
+            if (menu === except) return;
+            menu.classList.remove('open');
+            menu.parentElement?.querySelector('.resource-menu-btn')?.setAttribute('aria-expanded', 'false');
+        });
+    },
+
+    _bindMenuDismissal() {
+        document.addEventListener('click', (event) => {
+            if (!event.target.closest?.('.resource-menu-wrap')) this._closeMenus();
+        });
+        // Capture phase, so the Esc that closes a menu is not also acted on
+        // by the selection, search or viewer handlers.
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            const open = document.querySelector('.resource-actions-menu.open');
+            if (!open) return;
+            const button = open.parentElement?.querySelector('.resource-menu-btn');
+            event.preventDefault();
+            event.stopPropagation();
+            this._closeMenus();
+            button?.focus();
+        }, true);
     },
 
     _bindSelectionActions() {
@@ -187,6 +215,9 @@ export const library = {
 
     _renderHomeContent() {
         this.currentFolder = null;
+        // Showing home from a category by any route other than Back leaves the
+        // category entry behind; relabel it so Back is not a dead press.
+        if (history.state?.folder) history.replaceState({ view: 'library' }, '');
         this.currentListResources = null;
         if (!this.elements.list) return;
 
@@ -335,8 +366,11 @@ export const library = {
         this.elements.list.appendChild(allFilesSection);
     },
 
-    renderFolder(folderId) {
+    renderFolder(folderId, { push = true } = {}) {
         this.currentFolder = folderId;
+        if (push && history.state?.folder !== folderId) {
+            history.pushState({ view: 'library', folder: folderId }, '');
+        }
         this.elements.list.className = 'resource-grid';
 
         this._toggleViewControls(true);
@@ -357,6 +391,22 @@ export const library = {
         if (controls) controls.style.display = show ? 'flex' : 'none';
     },
 
+    goHome() {
+        if (history.state?.folder) history.back();
+        else this.renderHome();
+    },
+
+    _bindHistory() {
+        window.addEventListener('popstate', (event) => {
+            const folder = event.state?.folder;
+            if (folder) {
+                if (this.currentFolder !== folder) this.renderFolder(folder, { push: false });
+            } else if (event.state?.view === 'library' && this.currentFolder !== null) {
+                this.renderHome();
+            }
+        });
+    },
+
     _renderBreadcrumbs(folderName) {
         this.elements.filterContainer.innerHTML = '';
 
@@ -366,7 +416,7 @@ export const library = {
         const backBtn = document.createElement('button');
         backBtn.className = 'btn-back';
         backBtn.innerHTML = '<i class="ph ph-arrow-left"></i> Back to Home';
-        backBtn.onclick = () => this.renderHome();
+        backBtn.onclick = () => this.goHome();
         backBtn.setAttribute('aria-label', 'Back to Home');
 
         const separator = document.createElement('span');
@@ -493,7 +543,10 @@ export const library = {
                 <button type="button" role="menuitem" data-action="share"><i class="ph ph-share-network"></i><span>Share</span></button>
             `;
             menu.onclick = (event) => event.stopPropagation();
-            menu.querySelector('[data-action="open"]').onclick = () => this._openResource(data);
+            menu.querySelector('[data-action="open"]').onclick = () => {
+                this._closeMenus();
+                this._openResource(data);
+            };
             menu.querySelector('[data-action="pin"]').onclick = () => {
                 menu.classList.remove('open');
                 menuBtn.setAttribute('aria-expanded', 'false');
@@ -530,6 +583,7 @@ export const library = {
         menuBtn.onclick = (event) => {
             event.stopPropagation();
             const target = menu || buildMenu();
+            this._closeMenus(target);
             const isOpen = target.classList.toggle('open');
             menuBtn.setAttribute('aria-expanded', String(isOpen));
         };
@@ -742,7 +796,7 @@ export const library = {
                     </button>
                 </div>`;
             this.elements.list.querySelector('[data-action="back-home"]')
-                ?.addEventListener('click', () => this.renderHome());
+                ?.addEventListener('click', () => this.goHome());
             return;
         }
 
@@ -1178,9 +1232,12 @@ export const library = {
 
     _bindSearch() {
         if (!this.elements.searchInput) return;
+        this.elements.searchInput.setAttribute('aria-keyshortcuts', '/');
         let timeout;
         document.addEventListener('keydown', (event) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+            const typing = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+            const hidden = this.elements.searchInput.closest('.hidden');
+            if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !typing && !hidden) {
                 event.preventDefault();
                 this.elements.searchInput.focus();
                 this.elements.searchInput.select();

@@ -38,9 +38,7 @@ export const common = {
         if (sidebarClose) sidebarClose.addEventListener('click', () => this.closeSidebar());
         if (this.elements.overlay) this.elements.overlay.addEventListener('click', () => this.closeSidebar());
 
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') this.closeSidebar();
-        });
+        document.addEventListener('keydown', (e) => this._handleEscape(e));
 
         window.addEventListener('online', () => {
             this.updateStatus('Internet Connected', 'success');
@@ -80,11 +78,20 @@ export const common = {
             this.showError(userMessage, context);
         });
 
-        window.addEventListener('unhandledrejection', (e) => {
-            console.error('[Unhandled Promise Rejection]:', e.reason);
-            this.showError('An unexpected error occurred. Please try again.', 'System');
-            e.preventDefault();
-        });
+        window.addEventListener('unhandledrejection', (e) => this._handleRejection(e));
+    },
+
+    _handleRejection(event) {
+        const reason = event.reason;
+        console.error('[Unhandled Promise Rejection]:', reason);
+        event.preventDefault();
+
+        // A dismissed dialog, and a fetch that failed while offline (the offline
+        // notice already says so), are not errors worth a toast.
+        if (reason === 'cancelled') return;
+        if (String(reason?.message ?? reason ?? '').includes('Failed to fetch')) return;
+
+        this.showError('An unexpected error occurred. Please try again.', 'System');
     },
 
     hideSplashScreen() {
@@ -114,6 +121,13 @@ export const common = {
         } else {
             this.elements.sidebar.classList.toggle('collapsed');
         }
+    },
+
+    // Esc closes the mobile drawer only. On desktop the sidebar is a preference
+    // set by its own button; Esc belongs to the dialog, viewer or menu on top.
+    _handleEscape(event) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if (this.elements.sidebar?.classList.contains('open')) this.closeSidebar();
     },
 
     closeSidebar() {
@@ -149,9 +163,33 @@ export const common = {
             requestAnimationFrame(() => toast.classList.add('show'));
 
             if (duration > 0) {
-                setTimeout(() => {
-                    if (toast.parentNode) toast.remove();
-                }, duration);
+                let remaining = duration;
+                let startedAt = 0;
+                let timer = null;
+                let hovered = false;
+                let focused = false;
+
+                const start = () => {
+                    startedAt = Date.now();
+                    timer = setTimeout(() => toast.remove(), remaining);
+                };
+                const update = () => {
+                    if (hovered || focused) {
+                        if (timer === null) return;
+                        clearTimeout(timer);
+                        timer = null;
+                        remaining -= Date.now() - startedAt;
+                    } else if (timer === null) {
+                        remaining = Math.max(remaining, 1500);
+                        start();
+                    }
+                };
+
+                toast.addEventListener('mouseenter', () => { hovered = true; update(); });
+                toast.addEventListener('mouseleave', () => { hovered = false; update(); });
+                toast.addEventListener('focusin', () => { focused = true; update(); });
+                toast.addEventListener('focusout', () => { focused = false; update(); });
+                start();
             }
         }
 

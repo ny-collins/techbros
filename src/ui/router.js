@@ -85,7 +85,11 @@ export const router = {
         if (target) {
             target.classList.add('active');
             this.currentView = viewId;
-            window.scrollTo(0, 0);
+            target.scrollTop = 0;
+            const activeLink = [...(this.elements.navLinks || [])]
+                .find(link => link.getAttribute('href') === `#${viewId}`);
+            const label = activeLink?.textContent?.replace(/\s+/g, ' ').trim();
+            document.title = label ? `${label} - TechBros` : 'TechBros';
 
             if (viewId !== 'resource' && this.elements.navLinks) {
                 this.elements.navLinks.forEach(link => {

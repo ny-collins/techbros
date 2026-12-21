@@ -197,17 +197,6 @@ class UIManager {
             console.error(`[P2P Error - ${context}]:`, message);
             common.showToast(message, 'error');
         });
-
-        window.addEventListener('unhandledrejection', (e) => {
-            console.error('[Unhandled Promise Rejection]:', e.reason);
-
-            if (e.reason === 'cancelled') return;
-
-            const message = e.reason?.message || e.reason || 'An unexpected error occurred';
-            if (!message.includes('Failed to fetch')) {
-                common.showToast(`Error: ${message}`, 'error');
-            }
-        });
     }
 }
 
