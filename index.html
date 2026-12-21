@@ -233,7 +233,7 @@
                                 <p class="airshare-option-note">Useful when the other device is far away or cannot display a QR.</p>
                                 <h4 id="join-pin-heading" class="visually-hidden">Enter Airshare code</h4>
                                 <div class="connection-form">
-                                    <input type="text" pattern="[A-HJ-NP-Z2-9]*" inputmode="text" id="remote-pin" placeholder="16-CHARACTER CODE" maxlength="16" autocapitalize="characters" spellcheck="false" autocomplete="one-time-code" aria-labelledby="join-pin-heading">
+                                    <input type="text" pattern="[A-HJ-NP-Z2-9]*" inputmode="text" id="remote-pin" placeholder="16-CHARACTER CODE" maxlength="16" autocapitalize="characters" spellcheck="false" autocomplete="off" aria-labelledby="join-pin-heading">
                                     <button id="btn-connect" class="btn secondary">Connect with code</button>
                                 </div>
                             </details>
@@ -280,7 +280,7 @@
                                 <i class="ph ph-plus"></i>
                             </button>
                             <div class="chat-input-container">
-                                <input type="text" id="chat-msg-input" placeholder="Type a message..." autocomplete="off">
+                                <input type="text" id="chat-msg-input" placeholder="Type a message..." aria-label="Message" autocomplete="off">
                             </div>
                             <button id="btn-send-chat" class="btn-icon send-btn" title="Send Message" aria-label="Send message">
                                 <i class="ph ph-paper-plane-right" aria-hidden="true"></i>

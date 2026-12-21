@@ -19,9 +19,33 @@ export const library = {
     currentListResources: null,
     selectedIds: new Set(),
 
+    _isAdmin() {
+        try {
+            return localStorage.getItem('techbros_admin') === '1';
+        } catch {
+            return false;
+        }
+    },
+
+    // Visiting /?admin=1 shows the admin controls on this browser; /?admin=0 hides them.
+    _syncAdminFlag() {
+        try {
+            const params = new URLSearchParams(location.search);
+            if (!params.has('admin')) return;
+            if (params.get('admin') === '1') localStorage.setItem('techbros_admin', '1');
+            else localStorage.removeItem('techbros_admin');
+            params.delete('admin');
+            const query = params.toString();
+            history.replaceState(history.state, '', location.pathname + (query ? `?${query}` : '') + location.hash);
+        } catch (error) {
+            console.warn('[Library] Could not update the admin flag:', error);
+        }
+    },
+
     init(router, viewer) {
         this.viewer = viewer;
         this.router = router;
+        this._syncAdminFlag();
 
         this._bindMenuDismissal();
         this._bindHistory();
@@ -147,29 +171,97 @@ export const library = {
         `;
         bar.querySelector('[data-selection="pin"]').onclick = () => this._bulkPin();
         bar.querySelector('[data-selection="download"]').onclick = () => this._bulkDownload();
+        if (this._bulkBusy) this._setBulkBusy(true);
         bar.querySelector('[data-selection="clear"]').onclick = () => {
             this.selectedIds.clear();
             this._refreshSelectionUI();
         };
     },
 
+    _setBulkBusy(busy) {
+        this._bulkBusy = busy;
+        document.querySelectorAll('#selection-bar button').forEach((button) => { button.disabled = busy; });
+    },
+
+    _bulkSummary(done, doneWord, already, failed) {
+        const files = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
+        const parts = [];
+        if (done) parts.push(`${files(done)} ${doneWord}`);
+        if (already) parts.push(`${already} already pinned`);
+        if (failed) parts.push(`${failed} failed`);
+        return parts.join(', ') || 'Nothing to do';
+    },
+
     async _bulkPin() {
-        for (const id of this.selectedIds) {
-            if (!store.isPinned(id)) await store.togglePin(id);
+        if (this._bulkBusy) return;
+        const ids = [...this.selectedIds];
+        this._setBulkBusy(true);
+
+        let pinned = 0;
+        let already = 0;
+        let failed = 0;
+        try {
+            for (const id of ids) {
+                if (store.isPinned(id)) {
+                    already++;
+                    continue;
+                }
+                try {
+                    await store.togglePin(id);
+                    pinned++;
+                } catch (error) {
+                    console.error('[Library] Bulk pin failed:', id, error);
+                    failed++;
+                }
+            }
+        } finally {
+            this._setBulkBusy(false);
         }
-        common.showToast(`${this.selectedIds.size} files pinned`, 'success');
-        this.selectedIds.clear();
+
+        common.showToast(
+            this._bulkSummary(pinned, 'pinned', already, failed),
+            failed ? (pinned ? 'warning' : 'error') : 'success',
+            failed ? 6000 : 3300
+        );
+        // Keep the selection when something failed, so the same action retries it.
+        if (!failed) this.selectedIds.clear();
         this._refreshSelectionUI();
-        this.renderHome();
+        if (this.currentFolder) this.renderFolder(this.currentFolder, { push: false });
+        else this.renderHome();
     },
 
     async _bulkDownload() {
-        for (const id of this.selectedIds) {
-            const resource = store.getResources().find(item => item.id === id);
-            if (resource) await store.downloadResource(resource);
-            await new Promise(resolve => setTimeout(resolve, 150));
+        if (this._bulkBusy) return;
+        const ids = [...this.selectedIds];
+        this._setBulkBusy(true);
+
+        let started = 0;
+        let failed = 0;
+        try {
+            for (const id of ids) {
+                const resource = store.getResources().find(item => item.id === id);
+                if (!resource) {
+                    failed++;
+                    continue;
+                }
+                try {
+                    await store.downloadResource(resource);
+                    started++;
+                } catch (error) {
+                    console.error('[Library] Bulk download failed:', id, error);
+                    failed++;
+                }
+                await new Promise(resolve => setTimeout(resolve, 150));
+            }
+        } finally {
+            this._setBulkBusy(false);
         }
-        common.showToast('Downloads started', 'success');
+
+        common.showToast(
+            this._bulkSummary(started, 'downloading', 0, failed),
+            failed ? (started ? 'warning' : 'error') : 'success',
+            failed ? 6000 : 3300
+        );
     },
 
     renderHome() {
@@ -301,8 +393,13 @@ export const library = {
                     </p>
                 </div>
             `;
-            emptyLibrary.querySelector('[data-action="upload"]')
-                ?.addEventListener('click', () => this.triggerUploadFlow());
+            if (this._isAdmin()) {
+                emptyLibrary.querySelector('[data-action="upload"]')
+                    ?.addEventListener('click', () => this.triggerUploadFlow());
+            } else {
+                emptyLibrary.querySelector('p').textContent = 'No files are available yet. Check back soon.';
+                emptyLibrary.querySelector('.empty-library-actions')?.remove();
+            }
             this.elements.list.appendChild(emptyLibrary);
             return;
         }
@@ -336,12 +433,14 @@ export const library = {
             }
         });
 
-        grid.appendChild(this._createCategoryCard({
-            id: 'upload',
-            name: 'Upload File',
-            icon: 'cloud-arrow-up',
-            count: 'Add New'
-        }));
+        if (this._isAdmin()) {
+            grid.appendChild(this._createCategoryCard({
+                id: 'upload',
+                name: 'Upload File',
+                icon: 'cloud-arrow-up',
+                count: 'Add New'
+            }));
+        }
 
         categoriesWrapper.appendChild(grid);
         this.elements.list.appendChild(categoriesWrapper);
@@ -442,7 +541,7 @@ export const library = {
         nav.appendChild(separator);
         nav.appendChild(current);
 
-        const missing = folderName === 'image' ? store.getResources().filter(needsThumbnail).length : 0;
+        const missing = folderName === 'image' && this._isAdmin() ? store.getResources().filter(needsThumbnail).length : 0;
         if (missing > 0) nav.appendChild(this._createThumbnailButton(missing));
 
         this.elements.filterContainer.appendChild(nav);

@@ -3647,3 +3647,22 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 @media (max-width: 768px) {
     .sidebar:not(.open) { visibility: hidden; }
 }
+
+/* Touch targets: a 24 px checkbox (WCAG 2.5.8) and 40 px hit areas for the
+   round buttons, added without changing the grid columns. */
+.resource-grid.list-view .resource-select { width: 24px; height: 24px; }
+.resource-grid.list-view .btn-pin,
+.resource-grid.list-view .resource-menu-btn { position: relative; }
+.btn-pin::after,
+.resource-menu-btn::after { content: ''; position: absolute; inset: -4px; }
+
+/* Contrast: placeholders at full muted colour, and light-theme status colours
+   that reach 4.5:1 as text on white and on the page background. */
+.search-container input::placeholder,
+.connection-form input::placeholder { opacity: 1; }
+[data-theme="light"] {
+    --primary: #1d4ed8;
+    --success: #007a45;
+    --warning: #8f5a00;
+    --danger: #c62828;
+}
