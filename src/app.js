@@ -11,7 +11,7 @@ const splashScreen = {
         skip: document.getElementById('splash-skip')
     },
     startTime: Date.now(),
-    minDisplayTime: 1500,
+    minDisplayTime: 0,
     isSkipped: false,
 
     updateProgress(percent, status) {
@@ -123,7 +123,6 @@ const bootApp = async () => {
     }
 
     splashScreen.updateProgress(100, 'Ready!');
-    await new Promise(resolve => setTimeout(resolve, 300));
     splashScreen.hide();
 };
 

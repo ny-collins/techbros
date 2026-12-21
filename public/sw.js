@@ -19,13 +19,8 @@ const OPTIONAL_ASSETS = [
     '/resources.json',
     '/src/search_worker.js',
     '/vendor/phosphor/regular.css',
-    '/vendor/phosphor/bold.css',
-    '/vendor/phosphor/fill.css',
-    '/vendor/phosphor/duotone.css',
-    '/vendor/peerjs.min.js',
     '/vendor/pdf.worker.min.js',
     '/vendor/phosphor/Phosphor.woff2',
-    '/vendor/phosphor/Phosphor-Duotone.woff2',
     '/fonts/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa0ZL7SUc.woff2',
     '/fonts/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1pL7SUc.woff2',
     '/fonts/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2',
@@ -36,14 +31,10 @@ const OPTIONAL_ASSETS = [
 ];
 
 const ON_DEMAND_ASSETS = [
-    '/vendor/peerjs.min.js',
     '/vendor/pdf.worker.min.js',
     '/vendor/phosphor/Phosphor.ttf',
     '/vendor/phosphor/Phosphor.woff',
     '/vendor/phosphor/Phosphor.woff2',
-    '/vendor/phosphor/Phosphor-Duotone.ttf',
-    '/vendor/phosphor/Phosphor-Duotone.woff',
-    '/vendor/phosphor/Phosphor-Duotone.woff2'
 ];
 
 self.addEventListener('install', event => {

@@ -91,7 +91,7 @@ describe('service worker request handling', () => {
         await installing;
         expect(added).toContain('/resources.json');
         expect(added).toContain('/vendor/phosphor/Phosphor.woff2');
-        expect(added).toContain('/vendor/peerjs.min.js');
+        expect(added).not.toContain('/vendor/peerjs.min.js');
         expect(added).not.toContain('/vendor/pdf.worker.min.js');
     });
 
@@ -102,6 +102,6 @@ describe('service worker request handling', () => {
         await installing;
         expect(added).toContain('/vendor/pdf.worker.min.js');
         expect(added).toContain('/vendor/phosphor/Phosphor.woff2');
-        expect(added).toContain('/vendor/phosphor/Phosphor-Duotone.woff2');
+        expect(added).not.toContain('/vendor/phosphor/Phosphor-Duotone.woff2');
     });
 });

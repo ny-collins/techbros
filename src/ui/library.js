@@ -436,7 +436,7 @@ export const library = {
         pinBtn.className = `btn-pin ${isPinned ? 'active' : ''}`;
         pinBtn.setAttribute('aria-label', isPinned ? `Unpin ${data.title}` : `Pin ${data.title} offline`);
         pinBtn.title = isPinned ? 'Remove offline copy' : 'Pin for offline use';
-        pinBtn.innerHTML = `<i class="ph ${isPinned ? 'ph-push-pin-fill' : 'ph-push-pin'}"></i>`;
+        pinBtn.innerHTML = `<i class="ph ph-push-pin"></i>`;
 
         pinBtn.onclick = async (e) => {
             e.stopPropagation();
@@ -451,7 +451,7 @@ export const library = {
                     pinBtn.title = total ? `Downloading ${common.formatBytes(received)} of ${common.formatBytes(total)}` : 'Downloading offline copy';
                 });
                 pinBtn.classList.toggle('active', newState);
-                pinBtn.innerHTML = `<i class="ph ${newState ? 'ph-push-pin-fill' : 'ph-push-pin'}"></i>`;
+                pinBtn.innerHTML = `<i class="ph ph-push-pin"></i>`;
 
                 if (newState) {
                     common.showToast('File pinned & downloaded!', 'success');
@@ -479,51 +479,62 @@ export const library = {
         menuBtn.setAttribute('aria-expanded', 'false');
         menuBtn.innerHTML = '<i class="ph ph-dots-three-vertical"></i>';
 
-        const menu = document.createElement('div');
-        menu.className = 'resource-actions-menu';
-        menu.setAttribute('role', 'menu');
-        menu.innerHTML = `
-            <button type="button" role="menuitem" data-action="open"><i class="ph ph-eye"></i><span>Open</span></button>
-            <button type="button" role="menuitem" data-action="pin"><i class="ph ph-push-pin"></i><span>${isPinned ? 'Unpin' : 'Pin offline'}</span></button>
-            <button type="button" role="menuitem" data-action="download"><i class="ph ph-download-simple"></i><span>Download</span></button>
-            <button type="button" role="menuitem" data-action="share"><i class="ph ph-share-network"></i><span>Share</span></button>
-        `;
+        // The menu is built on first use: a list of 80 rows would otherwise
+        // create 80 hidden menus (about 400 nodes and 320 closures) up front.
+        let menu = null;
+        const buildMenu = () => {
+            menu = document.createElement('div');
+            menu.className = 'resource-actions-menu';
+            menu.setAttribute('role', 'menu');
+            menu.innerHTML = `
+                <button type="button" role="menuitem" data-action="open"><i class="ph ph-eye"></i><span>Open</span></button>
+                <button type="button" role="menuitem" data-action="pin"><i class="ph ph-push-pin"></i><span>${pinBtn.classList.contains('active') ? 'Unpin' : 'Pin offline'}</span></button>
+                <button type="button" role="menuitem" data-action="download"><i class="ph ph-download-simple"></i><span>Download</span></button>
+                <button type="button" role="menuitem" data-action="share"><i class="ph ph-share-network"></i><span>Share</span></button>
+            `;
+            menu.onclick = (event) => event.stopPropagation();
+            menu.querySelector('[data-action="open"]').onclick = () => this._openResource(data);
+            menu.querySelector('[data-action="pin"]').onclick = () => {
+                menu.classList.remove('open');
+                menuBtn.setAttribute('aria-expanded', 'false');
+                pinBtn.click();
+            };
+            menu.querySelector('[data-action="download"]').onclick = async () => {
+                menu.classList.remove('open');
+                try {
+                    await store.downloadResource(data, (percent) => {
+                        common.showToast(`Downloading ${percent}%`, 'info', 800);
+                    });
+                    common.showToast('Download started', 'success');
+                } catch (error) {
+                    common.showToast(error.message || 'Download failed', 'error');
+                }
+            };
+            menu.querySelector('[data-action="share"]').onclick = async () => {
+                menu.classList.remove('open');
+                if (navigator.share) {
+                    try {
+                        await navigator.share({ title: data.title, url: new URL(data.url, location.href).href });
+                    } catch (error) {
+                        if (error.name !== 'AbortError') common.showToast('Could not share file', 'error');
+                    }
+                } else if (navigator.clipboard) {
+                    await navigator.clipboard.writeText(new URL(data.url, location.href).href);
+                    common.showToast('Link copied to clipboard', 'success');
+                }
+            };
+            menuWrap.appendChild(menu);
+            return menu;
+        };
 
         menuBtn.onclick = (event) => {
             event.stopPropagation();
-            const isOpen = menu.classList.toggle('open');
+            const target = menu || buildMenu();
+            const isOpen = target.classList.toggle('open');
             menuBtn.setAttribute('aria-expanded', String(isOpen));
-        };
-        menu.onclick = (event) => event.stopPropagation();
-        menu.querySelector('[data-action="open"]').onclick = () => this._openResource(data);
-        menu.querySelector('[data-action="pin"]').onclick = () => pinBtn.click();
-        menu.querySelector('[data-action="download"]').onclick = async () => {
-            menu.classList.remove('open');
-            try {
-                await store.downloadResource(data, (percent) => {
-                    common.showToast(`Downloading ${percent}%`, 'info', 800);
-                });
-                common.showToast('Download started', 'success');
-            } catch (error) {
-                common.showToast(error.message || 'Download failed', 'error');
-            }
-        };
-        menu.querySelector('[data-action="share"]').onclick = async () => {
-            menu.classList.remove('open');
-            if (navigator.share) {
-                try {
-                    await navigator.share({ title: data.title, url: new URL(data.url, location.href).href });
-                } catch (error) {
-                    if (error.name !== 'AbortError') common.showToast('Could not share file', 'error');
-                }
-            } else if (navigator.clipboard) {
-                await navigator.clipboard.writeText(new URL(data.url, location.href).href);
-                common.showToast('Link copied to clipboard', 'success');
-            }
         };
 
         menuWrap.appendChild(menuBtn);
-        menuWrap.appendChild(menu);
         div.appendChild(menuWrap);
 
         const addedValue = data.added || data.date;
@@ -750,46 +761,56 @@ export const library = {
             <span></span>
         `;
         fragment.appendChild(header);
-        resources.forEach(resource => {
-            fragment.appendChild(this._createResourceCard(resource));
-        });
-        this.elements.list.appendChild(fragment);
+        const token = this._renderToken = (this._renderToken || 0) + 1;
+        const FIRST_CHUNK = 40;
+        const NEXT_CHUNK = 60;
+        const list = this.elements.list;
+        let next = 0;
+        const appendChunk = (size) => {
+            const part = document.createDocumentFragment();
+            for (const end = Math.min(next + size, resources.length); next < end; next++) {
+                part.appendChild(this._createResourceCard(resources[next]));
+            }
+            list.appendChild(part);
+        };
+        const fillRest = () => {
+            if (token !== this._renderToken || next >= resources.length) return;
+            appendChunk(NEXT_CHUNK);
+            this._scheduleIdle(fillRest);
+        };
+
+        list.appendChild(fragment);
+        appendChunk(FIRST_CHUNK);
+        if (next < resources.length) this._scheduleIdle(fillRest);
 
         this._enableKeyboardNavigation();
     },
 
+    _scheduleIdle(callback) {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(callback, { timeout: 200 });
+        else setTimeout(callback, 16);
+    },
+
     _enableKeyboardNavigation() {
-        const cards = this.elements.list.querySelectorAll('.resource-card, .category-card');
-        if (cards.length === 0) return;
+        const list = this.elements.list;
+        if (!list || list._keyboardNavigation) return;
+        list._keyboardNavigation = true;
 
-        cards.forEach((card, index) => {
-            card.addEventListener('keydown', (e) => {
-                let targetIndex = index;
-                const cols = getComputedStyle(this.elements.list).gridTemplateColumns?.split(' ').length || 3;
+        // One listener for the whole list instead of one per card.
+        list.addEventListener('keydown', (e) => {
+            const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 'row', ArrowUp: '-row' }[e.key];
+            if (step === undefined) return;
+            const card = e.target.closest?.('.resource-card, .category-card');
+            if (!card) return;
 
-                switch(e.key) {
-                    case 'ArrowRight':
-                        e.preventDefault();
-                        targetIndex = Math.min(index + 1, cards.length - 1);
-                        break;
-                    case 'ArrowLeft':
-                        e.preventDefault();
-                        targetIndex = Math.max(index - 1, 0);
-                        break;
-                    case 'ArrowDown':
-                        e.preventDefault();
-                        targetIndex = Math.min(index + cols, cards.length - 1);
-                        break;
-                    case 'ArrowUp':
-                        e.preventDefault();
-                        targetIndex = Math.max(index - cols, 0);
-                        break;
-                    default:
-                        return;
-                }
+            const cards = [...list.querySelectorAll('.resource-card, .category-card')];
+            const index = cards.indexOf(card);
+            const cols = getComputedStyle(list).gridTemplateColumns?.split(' ').length || 3;
+            const delta = step === 'row' ? cols : step === '-row' ? -cols : step;
 
-                cards[targetIndex]?.focus();
-            });
+            e.preventDefault();
+            const target = Math.max(0, Math.min(index + delta, cards.length - 1));
+            cards[target]?.focus();
         });
     },
 
