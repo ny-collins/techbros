@@ -375,6 +375,10 @@ export const library = {
         const resources = store.getResources();
 
         if (resources.length === 0) {
+            if (store.state.loadFailed) {
+                this._renderErrorState('home', 'The library could not be loaded. Check your connection and try again.');
+                return;
+            }
             const emptyLibrary = document.createElement('div');
             emptyLibrary.className = 'empty-library-state';
             emptyLibrary.innerHTML = `
@@ -488,6 +492,9 @@ export const library = {
     _toggleViewControls(show) {
         const controls = document.querySelector('.view-toggles');
         if (controls) controls.style.display = show ? 'flex' : 'none';
+        // Sorting only means something inside a list of files.
+        const sort = document.getElementById('library-sort');
+        if (sort) sort.style.display = show ? '' : 'none';
     },
 
     goHome() {
@@ -603,9 +610,9 @@ export const library = {
                 pinBtn.innerHTML = `<i class="ph ph-push-pin"></i>`;
 
                 if (newState) {
-                    common.showToast('File pinned & downloaded!', 'success');
+                    common.showToast('Saved for offline use', 'success');
                 } else {
-                    common.showToast('File unpinned & removed from cache.', 'info');
+                    common.showToast('Removed from offline files', 'info');
                 }
 
                 if (this.currentFolder === null) {
@@ -1401,7 +1408,7 @@ export const library = {
         if (this.elements.btnClearCache) {
             this.elements.btnClearCache.addEventListener('click', () => {
                 common.showConfirmationDialog(
-                    'Delete all downloaded resources?',
+                    'Remove all downloaded files from this device? Your settings stay.',
                     async () => {
                         try {
                             this.elements.btnClearCache.innerHTML = '<i class="ph ph-spinner ph-spin"></i>';
@@ -1410,10 +1417,10 @@ export const library = {
                             await caches.delete('techbros-pinned-v1');
                             localStorage.removeItem('techbros_pinned');
                             localStorage.removeItem('techbros_pinned_meta');
-                            common.showToast('Cache cleared. Reloading...', 'success');
+                            common.showToast('Downloaded files removed. Reloading...', 'success');
                             setTimeout(() => location.reload(), 1500);
                         } catch (error) {
-                            common.showToast('Error clearing cache', 'error');
+                            common.showToast('Could not remove downloaded files', 'error');
                             this.elements.btnClearCache.innerHTML = '<i class="ph ph-trash"></i>';
                         }
                     }

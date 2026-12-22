@@ -41,11 +41,11 @@
                 <button class="btn small primary" data-action="reload">Retry</button>
             </div>
 
-            <button class="splash-skip" id="splash-skip" aria-label="Skip splash screen">
-                <span>Press ESC to skip</span>
+            <button class="splash-skip" id="splash-skip">
+                <span>Skip</span>
             </button>
 
-            <small class="splash-version">v3.0.0</small>
+            <small class="splash-version"></small>
         </div>
     </div>
 
@@ -70,7 +70,7 @@
                     <i class="ph ph-share-network"></i> <span>Airshare</span>
                 </a>
                 <a href="#export" class="nav-link">
-                    <i class="ph ph-download"></i> <span>Export Data</span>
+                    <i class="ph ph-database"></i> <span>Your data</span>
                 </a>
                 <a href="#about" class="nav-link">
                     <i class="ph ph-info"></i> <span>About</span>
@@ -84,7 +84,7 @@
                 <div id="p2p-status" class="status-indicator neutral">
                     <span class="dot"></span> <span class="text">Offline</span>
                 </div>
-                <small id="app-version-sidebar">v3.0.0</small>
+                <small id="app-version-sidebar"></small>
             </div>
         </aside>
 
@@ -108,7 +108,7 @@
                 </div>
                 
                 <div class="actions">
-                    <button id="btn-clear-cache" class="btn-icon tooltip" data-tooltip="Clear Cache" aria-label="Clear downloaded files">
+                    <button id="btn-clear-cache" class="btn-icon tooltip" data-tooltip="Remove downloaded files" aria-label="Remove downloaded files">
                         <i class="ph ph-trash"></i>
                     </button>
                     <button id="theme-toggle" class="btn-icon" aria-label="Toggle Theme">
@@ -121,7 +121,7 @@
                 <div class="library-header">
                     <div class="header-text">
                         <h2>Library</h2>
-                        <p class="subtitle">Your offline collection</p>
+                        <p class="subtitle">Browse everything, save what you need offline</p>
                     </div>
                     <div class="view-toggles">
                         <button id="view-grid" class="btn-icon" title="Grid View" aria-label="Grid view" aria-pressed="false"><i class="ph ph-squares-four"></i></button>
@@ -314,10 +314,10 @@
 
             <section id="export-view" class="view-section">
                 <div class="header-text">
-                    <h2><i class="ph ph-database"></i> Export Data</h2>
-                    <p class="subtitle">Download and manage your local data</p>
+                    <h2><i class="ph ph-database"></i> Your data</h2>
+                    <p class="subtitle">Back up your settings, export the catalog and manage storage on this device</p>
                 </div>
-                
+
                 <div class="settings-list">
                     <div class="setting-item">
                         <div class="setting-info">
@@ -325,42 +325,48 @@
                                 <i class="ph ph-gear-six"></i>
                             </div>
                             <div class="setting-content">
-                                <h3>Settings Backup</h3>
-                                <p>Download a JSON file containing your theme preferences, layout settings, and search history. Useful when moving to a new device.</p>
+                                <h3>Settings backup</h3>
+                                <p>Save your theme, layout and sort order to a file, or restore them from one. Useful when moving to a new device.</p>
                             </div>
                         </div>
-                        <button id="btn-export-settings" class="btn primary small">
-                            <i class="ph ph-download-simple"></i> Export JSON
-                        </button>
+                        <div class="setting-actions">
+                            <button id="btn-export-settings" class="btn primary small">
+                                <i class="ph ph-download-simple"></i> Export
+                            </button>
+                            <button id="btn-import-settings" class="btn secondary small">
+                                <i class="ph ph-upload-simple"></i> Import
+                            </button>
+                            <input type="file" id="input-import-settings" accept="application/json,.json" class="hidden" aria-label="Settings file to import">
+                        </div>
                     </div>
-                    
+
                     <div class="setting-item">
                         <div class="setting-info">
                             <div class="setting-icon">
                                 <i class="ph ph-list-bullets"></i>
                             </div>
                             <div class="setting-content">
-                                <h3>Library Catalog</h3>
-                                <p>Generate a manifest of the files listed in your library catalog. Share it with others to compare collections.</p>
+                                <h3>Library catalog</h3>
+                                <p>Download a JSON list of the files in the library: name, type, size and date added.</p>
                             </div>
                         </div>
                         <button id="btn-export-catalog" class="btn secondary small">
-                            <i class="ph ph-file-text"></i> Export Catalog
+                            <i class="ph ph-file-text"></i> Export
                         </button>
                     </div>
 
                     <div class="setting-item">
                         <div class="setting-info">
                             <div class="setting-icon">
-                                <i class="ph ph-database"></i>
+                                <i class="ph ph-hard-drives"></i>
                             </div>
                             <div class="setting-content">
-                                <h3>Storage Information</h3>
+                                <h3>Storage on this device</h3>
                                 <p id="storage-info">Calculating storage usage...</p>
                             </div>
                         </div>
                         <button id="btn-clear-all-data" class="btn danger small">
-                            <i class="ph ph-trash"></i> Clear All Data
+                            <i class="ph ph-trash"></i> Erase all app data
                         </button>
                     </div>
                 </div>
@@ -372,7 +378,7 @@
                         <img src="/favicon.png" alt="TechBros" class="about-logo">
                         <div>
                             <h2>TechBros Library</h2>
-                            <p class="subtitle">Offline-first educational platform</p>
+                            <p class="subtitle">Offline-first education platform</p>
                         </div>
                     </div>
                 </div>
@@ -388,91 +394,12 @@
 
                     <div class="about-block">
                         <div class="block-header">
-                            <i class="ph ph-sparkle"></i>
-                            <h3>Key Features</h3>
+                            <i class="ph ph-shield-check"></i>
+                            <h3>Privacy</h3>
                         </div>
-                        
-                        <div class="feature-grid">
-                            <div class="feature-card">
-                                <div class="feature-icon">
-                                    <i class="ph ph-books"></i>
-                                </div>
-                                <h4>Smart Library</h4>
-                                <p>Organize and search your collection with fuzzy search. Browse documents, spreadsheets, presentations, images, audio, and video.</p>
-                            </div>
-
-                            <div class="feature-card">
-                                <div class="feature-icon">
-                                    <i class="ph ph-wifi-slash"></i>
-                                </div>
-                                <h4>Works Offline</h4>
-                                <p>Files pinned for offline use remain available without internet. Useful for remote areas or limited data plans.</p>
-                            </div>
-
-                            <div class="feature-card">
-                                <div class="feature-icon">
-                                    <i class="ph ph-share-network"></i>
-                                </div>
-                                <h4>Airshare Transfer</h4>
-                                <p>Share files directly between devices. Works offline on the same Wi-Fi or hotspot, or over the internet. Transfer large files in seconds.</p>
-                            </div>
-
-                            <div class="feature-card">
-                                <div class="feature-icon">
-                                    <i class="ph ph-file-pdf"></i>
-                                </div>
-                                <h4>Built-in Viewers</h4>
-                                <p>View PDFs, play videos and audio without leaving the app. Everything integrated.</p>
-                            </div>
-
-                            <div class="feature-card">
-                                <div class="feature-icon">
-                                    <i class="ph ph-shield-check"></i>
-                                </div>
-                                <h4>Privacy First</h4>
-                                <p>Your preferences and offline copies stay on your device. Cloud library files are served from project storage; no analytics or account-based sync is used.</p>
-                            </div>
-
-                            <div class="feature-card">
-                                <div class="feature-icon">
-                                    <i class="ph ph-devices"></i>
-                                </div>
-                                <h4>Progressive Web App</h4>
-                                <p>Install as a native app on any device. Works on phones, tablets, and desktops.</p>
-                            </div>
-                        </div>
+                        <p>Your preferences and offline copies stay on your device. Library files are served from project storage. There are no accounts and no analytics.</p>
                     </div>
 
-                    <div class="about-block">
-                        <div class="block-header">
-                            <i class="ph ph-users-three"></i>
-                            <h3>Who Uses TechBros?</h3>
-                        </div>
-                        <div class="user-types">
-                            <div class="user-type">
-                                <i class="ph ph-student"></i>
-                                <div>
-                                    <strong>Students</strong>
-                                    <p>Carry your entire curriculum in your pocket</p>
-                                </div>
-                            </div>
-                            <div class="user-type">
-                                <i class="ph ph-chalkboard-teacher"></i>
-                                <div>
-                                    <strong>Educators</strong>
-                                    <p>Distribute materials to students effortlessly</p>
-                                </div>
-                            </div>
-                            <div class="user-type">
-                                <i class="ph ph-globe"></i>
-                                <div>
-                                    <strong>Remote Learners</strong>
-                                    <p>Learn without boundaries or buffering</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    
                     <div class="about-block">
                         <div class="block-header">
                             <i class="ph ph-download"></i>
@@ -488,7 +415,7 @@
 
                     <div class="about-footer">
                         <div class="version-info">
-                            <span id="app-version-about">Version 3.0.0</span>
+                            <span id="app-version-about"></span>
                             <span class="separator">•</span>
                             <span>Built with <i class="ph ph-heart" style="color: var(--danger);"></i> by <strong>Collins Mwangi</strong></span>
                         </div>
@@ -522,7 +449,7 @@
                                 <li><strong>Search:</strong> Use the search bar at the top to find resources instantly. Search works even with typos.</li>
                                 <li><strong>View Modes:</strong> Switch between Grid <i class="ph ph-squares-four"></i> and List <i class="ph ph-list-dashes"></i> views using the toggles.</li>
                                 <li><strong>Categories:</strong> Browse PDFs, Word documents, presentations, and spreadsheets separately, or choose Browse all files to see the full library.</li>
-                                <li><strong>Sort and Filter:</strong> Use the sort menu and category pages to organize the library.</li>
+                                <li><strong>Sort:</strong> Open a category or Browse all files, then use the sort menu next to the view toggles.</li>
                                 <li><strong>Open Resource:</strong> Click a file row or its name to open it. Use the actions menu for pinning, downloading, and sharing.</li>
                             </ul>
                         </div>
@@ -551,7 +478,7 @@
                         </div>
                         <div class="help-content">
                             <h3>Airshare File Sharing</h3>
-                            <p>Pair by scanning one connection QR (internet needed for signaling), then both devices can send files and chat. If internet is unavailable, offline QR pairing uses two QR scans on the same Wi-Fi or hotspot. Temporary device names help distinguish peers.</p>
+                            <p>Connect two devices by scanning a QR code, then send files and chat directly between them. Pairing normally needs an internet connection. Without one, use the offline QR option on the same Wi-Fi or hotspot.</p>
                             
                             <div class="help-subsection">
                                 <h4>To Connect:</h4>
@@ -574,7 +501,7 @@
 
                             <div class="help-tip">
                                 <i class="ph ph-info"></i>
-                                <p><strong>Offline QR:</strong> One device shows an offer QR. The other scans it, shows a response QR, and the first device scans that response. Allow camera access in the browser prompt, or select a QR image file. Both devices must be on the same Wi-Fi or hotspot. Online QR and code pairing use internet for signaling and may use the configured TURN relay.</p>
+                                <p><strong>Offline QR:</strong> allow camera access when the browser asks, or choose a QR image from your files. Both devices must be on the same Wi-Fi or hotspot. Online pairing may route through a relay server when a direct connection is not possible.</p>
                             </div>
                         </div>
                     </div>
@@ -599,9 +526,9 @@
                         </div>
                         <div class="help-content">
                             <h3>Offline Mode</h3>
-                            <p>TechBros is designed to work completely offline:</p>
+                            <p>TechBros works offline once the app and the files you need are saved on your device:</p>
                             <ul>
-                                <li>Pin resources while online to make them available offline</li>
+                                <li>Save files for offline use with the pin button while you are online</li>
                                 <li>The app interface and previously loaded catalog can work offline</li>
                                 <li>Files received through Airshare are stored locally</li>
                                 <li>Refreshing the cloud catalog and starting an online Airshare connection require internet</li>
@@ -617,8 +544,8 @@
                             <h3>Settings & Customization</h3>
                             <ul>
                                 <li><strong>Theme:</strong> Click the moon/sun icon <i class="ph ph-moon"></i> in the top bar to switch between dark and light modes.</li>
-                                <li><strong>Clear Downloads:</strong> Use the trash icon <i class="ph ph-trash"></i> in the top bar to remove offline copies. Your settings stay saved.</li>
-                                <li><strong>Export Data:</strong> Go to the Export Data page to download your settings or library catalog.</li>
+                                <li><strong>Remove downloaded files:</strong> Use the trash icon <i class="ph ph-trash"></i> in the top bar to remove files saved for offline use. Your settings stay.</li>
+                                <li><strong>Your data:</strong> Export or restore your settings, export the library catalog, see storage use, or erase all app data.</li>
                                 <li><strong>View Layout:</strong> Your preferred view mode (grid/list) is saved automatically.</li>
                             </ul>
                         </div>
@@ -644,7 +571,7 @@
                                     <span>Scroll PDF pages, or play/pause focused media controls</span>
                                 </div>
                                 <div class="shortcut">
-                                    <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>F</kbd>
+                                    <kbd>/</kbd>
                                     <span>Focus search</span>
                                 </div>
                             </div>
@@ -659,9 +586,9 @@
                             <h3>Troubleshooting</h3>
                             <ul>
                                 <li><strong>Resources not loading:</strong> Check your internet connection and refresh the page.</li>
-                                <li><strong>Airshare connection failing:</strong> Online connections need internet for signaling. Confirm the 16-character codes, and if connection attempts keep failing, the configured TURN relay may need attention.</li>
-                                <li><strong>Video not playing:</strong> Ensure the video format is supported (MP4). Try clearing cache.</li>
-                                <li><strong>Need storage space?</strong> Use Clear Downloads in the top bar to remove offline copies without clearing your settings.</li>
+                                <li><strong>Airshare connection failing:</strong> Online pairing needs an internet connection. Check that the 16-character code is typed correctly, or try the offline QR option if both devices are on the same Wi-Fi.</li>
+                                <li><strong>Video not playing:</strong> Browsers cannot play every format (MKV and AVI often fail; MP4 and WebM usually work). Download the file and open it in a media player instead.</li>
+                                <li><strong>Need storage space?</strong> Use Remove downloaded files (the trash icon in the top bar). Your settings stay.</li>
                                 <li><strong>Still having issues?</strong> Report bugs on <a href="https://github.com/ny-collins/techbros/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</li>
                             </ul>
                         </div>

@@ -417,7 +417,7 @@ input[type="checkbox"]:checked {
 }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
 .status-indicator.success .dot { background: var(--success); box-shadow: 0 0 8px var(--success); }
-.status-indicator.neutral .dot { background: var(--warning); }
+.status-indicator.neutral .dot { background: var(--text-muted); }
 
 .sidebar.collapsed .status-indicator { padding: 0; justify-content: center; width: 100%; }
 .sidebar.collapsed .status-indicator .text, .sidebar.collapsed small { display: none; }
@@ -3666,3 +3666,5 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
     --warning: #8f5a00;
     --danger: #c62828;
 }
+
+.setting-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

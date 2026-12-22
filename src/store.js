@@ -270,6 +270,8 @@ class Store {
     }
 
     async _fetchResources() {
+        let staticFailed = false;
+        let cloudFailed = false;
         try {
             const staticPromise = errorHandler.safeFetch('/resources.json', {
                 cache: 'no-cache'
@@ -277,6 +279,7 @@ class Store {
                 .then(res => res.json())
                 .catch(error => {
                     console.warn('[Store] Static resources fetch failed:', error.message);
+                    staticFailed = true;
                     return [];
                 });
 
@@ -286,6 +289,7 @@ class Store {
                 .then(res => res.json())
                 .catch(error => {
                     console.warn('[Store] Cloud resources fetch failed:', error.message);
+                    cloudFailed = true;
                     return [];
                 });
 
@@ -317,6 +321,9 @@ class Store {
             });
 
             this.state.resources = unified;
+            // An empty library and a library that could not be reached look the
+            // same in the data; this flag lets the UI tell them apart.
+            this.state.loadFailed = staticFailed && cloudFailed;
 
             if (staticData.length === 0 && cloudData.length === 0) {
                 window.dispatchEvent(new CustomEvent('store:error', {

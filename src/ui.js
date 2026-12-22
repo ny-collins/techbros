@@ -53,8 +53,6 @@ class UIManager {
                 this._initP2PView();
             } else if (viewId === 'export') {
                 common.updateStorageInfo();
-            } else if (viewId === 'about') {
-                this._updateAboutVersion();
             }
         });
 
@@ -79,9 +77,21 @@ class UIManager {
         if (this.p2pLoaded) return;
 
         try {
-            const loadingToast = common.showToast('Loading Airshare...', 'info', 0);
+            let loadingToast = null;
+            const slowTimer = setTimeout(() => {
+                loadingToast = common.showToast('Loading Airshare...', 'info', 0);
+            }, 600);
 
-            const { p2pUI: p2pUIModule } = await this.loadP2PModules();
+            let p2pUIModule;
+            try {
+                ({ p2pUI: p2pUIModule } = await this.loadP2PModules());
+            } finally {
+                clearTimeout(slowTimer);
+                if (loadingToast) {
+                    loadingToast.remove();
+                    loadingToast = null;
+                }
+            }
 
             p2pUIModule.init();
 
@@ -90,7 +100,6 @@ class UIManager {
             }
 
             if (loadingToast) loadingToast.remove();
-            common.showToast('Airshare is ready!', 'success');
         } catch (error) {
             console.error('[Airshare] Failed to load service:', error);
             common.showToast('Failed to load Airshare', 'error');
@@ -114,13 +123,16 @@ class UIManager {
         if (clearAllDataBtn) {
             clearAllDataBtn.onclick = () => common.clearAllData();
         }
-    }
 
-    _updateAboutVersion() {
-        const versionElement = document.getElementById('app-version-about');
-        if (versionElement) {
-            const pkg = { version: '3.0.0' };
-            versionElement.textContent = `Version ${pkg.version}`;
+        const importBtn = document.getElementById('btn-import-settings');
+        const importInput = document.getElementById('input-import-settings');
+        if (importBtn && importInput) {
+            importBtn.onclick = () => importInput.click();
+            importInput.onchange = async () => {
+                const file = importInput.files?.[0];
+                importInput.value = '';
+                if (file) await common.importSettings(file);
+            };
         }
     }
 

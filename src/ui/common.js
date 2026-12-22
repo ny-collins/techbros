@@ -2,6 +2,8 @@ import { store } from '../store.js';
 import { security } from '../utils/security.js';
 import { errorHandler } from '../utils/errorHandler.js';
 
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev';
+
 export const common = {
     elements: {
         toastContainer: document.getElementById('toast-container'),
@@ -41,26 +43,22 @@ export const common = {
         document.addEventListener('keydown', (e) => this._handleEscape(e));
 
         window.addEventListener('online', () => {
-            this.updateStatus('Internet Connected', 'success');
+            this.updateStatus('Online', 'success');
             this.showToast('Back online!', 'success');
         });
 
         window.addEventListener('offline', () => {
-            this.updateStatus('No Internet', 'neutral');
-            this.showToast('You are offline.', 'warning');
+            this.updateStatus('Offline', 'neutral');
+            this.showToast('You are offline. Saved files still work.', 'info');
         });
 
         if (navigator.onLine) {
-            this.updateStatus('Internet Connected', 'success');
+            this.updateStatus('Online', 'success');
         } else {
-             this.updateStatus('No Internet', 'neutral');
+             this.updateStatus('Offline', 'neutral');
         }
 
-        const versionEl = document.getElementById('app-version-sidebar');
-        if (versionEl) {
-            const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'Dev';
-            versionEl.textContent = `v${v}`;
-        }
+        this.applyVersion();
 
         window.addEventListener('app-error', (e) => {
             const { error, context, message } = e.detail;
@@ -94,6 +92,18 @@ export const common = {
         this.showError('An unexpected error occurred. Please try again.', 'System');
     },
 
+    applyVersion() {
+        const targets = [
+            ['.splash-version', `v${APP_VERSION}`],
+            ['#app-version-sidebar', `v${APP_VERSION}`],
+            ['#app-version-about', `Version ${APP_VERSION}`]
+        ];
+        targets.forEach(([selector, text]) => {
+            const el = document.querySelector(selector);
+            if (el) el.textContent = text;
+        });
+    },
+
     hideSplashScreen() {
         if (this.elements.splashScreen) {
             this.elements.splashScreen.classList.add('hidden');
@@ -104,6 +114,7 @@ export const common = {
         document.documentElement.setAttribute('data-theme', theme);
         const toggleBtn = document.getElementById('theme-toggle');
         if (toggleBtn) {
+            toggleBtn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
             const icon = toggleBtn.querySelector('i');
             if (icon) {
                 icon.className = theme === 'dark' ? 'ph ph-sun' : 'ph ph-moon';
@@ -305,6 +316,7 @@ export const common = {
         if (this.elements.p2pStatus) {
             const text = this.elements.p2pStatus.querySelector('.text');
             if(text) text.textContent = msg;
+            this.elements.p2pStatus.title = msg;
             this.elements.p2pStatus.className = `status-indicator ${type}`;
         }
     },
@@ -364,9 +376,8 @@ export const common = {
             theme: store.state.settings.theme || 'dark',
             layout: store.state.settings.layout || 'list',
             sortBy: store.state.settings.sortBy || 'recent',
-            searchHistory: store.state.settings.searchHistory || [],
             exportedAt: new Date().toISOString(),
-            version: '3.0.0'
+            version: APP_VERSION
         };
 
         const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
@@ -380,13 +391,56 @@ export const common = {
         this.showToast('Settings exported successfully', 'success');
     },
 
+    reloadPage() {
+        window.location.reload();
+    },
+
+    async importSettings(file) {
+        const allowed = {
+            theme: ['dark', 'light'],
+            layout: ['grid', 'list'],
+            sortBy: ['recent', 'name', 'size-desc', 'size-asc']
+        };
+
+        if (!file || file.size > 100 * 1024) {
+            this.showToast('That file is too large to be a settings backup.', 'error');
+            return false;
+        }
+
+        let data;
+        try {
+            const text = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsText(file);
+            });
+            data = JSON.parse(text);
+        } catch {
+            this.showToast('That file is not valid JSON.', 'error');
+            return false;
+        }
+
+        const applied = Object.keys(allowed).filter((key) => allowed[key].includes(data?.[key]));
+        if (applied.length === 0) {
+            this.showToast('That file has no TechBros settings in it.', 'error');
+            return false;
+        }
+
+        applied.forEach((key) => store.updateSetting(key, data[key]));
+        this.updateTheme(store.getSettings().theme);
+        this.showToast(`Restored ${applied.length} ${applied.length === 1 ? 'setting' : 'settings'}. Reloading...`, 'success');
+        setTimeout(() => this.reloadPage(), 1200);
+        return true;
+    },
+
     async exportCatalog() {
         const resources = store.state.resources || [];
 
         const catalog = {
             totalFiles: resources.length,
             exportedAt: new Date().toISOString(),
-            version: '3.0.0',
+            version: APP_VERSION,
             resources: resources.map(r => ({
                 name: r.title || r.name || r.id,
                 type: r.type,
@@ -413,13 +467,12 @@ export const common = {
                 const used = estimate.usage || 0;
                 const quota = estimate.quota || 0;
 
-                const usedMB = (used / (1024 * 1024)).toFixed(2);
-                const quotaMB = (quota / (1024 * 1024)).toFixed(2);
-                const percentage = quota > 0 ? ((used / quota) * 100).toFixed(1) : 0;
+                const percentage = quota > 0 ? (used / quota) * 100 : 0;
 
                 const info = document.getElementById('storage-info');
                 if (info) {
-                    info.innerHTML = `Using <strong>${usedMB} MB</strong> of <strong>${quotaMB} MB</strong> available (<strong>${percentage}%</strong>)`;
+                    const nearlyFull = percentage >= 80 ? ' The browser storage allowance is nearly full.' : '';
+                    info.innerHTML = `TechBros is using <strong>${this.formatBytes(used)}</strong> on this device.${nearlyFull}`;
                 }
             } else {
                 const info = document.getElementById('storage-info');
@@ -434,8 +487,8 @@ export const common = {
 
     async clearAllData() {
         const confirmed = await this.confirmAction(
-            'Are you sure you want to clear all data? This will remove all cached resources and settings. This action cannot be undone.',
-            'Clear All Data'
+            'Erase all app data? This removes downloaded files, saved settings and Airshare transfers stored on this device. The library itself is not affected. This cannot be undone.',
+            'Erase all app data'
         );
 
         if (confirmed) {
@@ -459,13 +512,13 @@ export const common = {
                 localStorage.clear();
                 sessionStorage.clear();
 
-                this.showToast('All data cleared successfully. Reloading...', 'success');
+                this.showToast('All app data erased. Reloading...', 'success');
 
                 setTimeout(() => {
                     window.location.reload();
                 }, 1500);
             } catch (error) {
-                this.showError(error, 'Clear data');
+                this.showError(error, 'Erase app data');
             }
         }
     }
