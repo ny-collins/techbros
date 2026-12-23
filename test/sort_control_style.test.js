@@ -16,4 +16,11 @@ describe('sort control styling', () => {
         expect(css.match(/appearance:\s*base-select;/g)).toHaveLength(1);
         expect(css.slice(start)).toContain('.library-sort::picker(select)');
     });
+
+    test('the open-state arrow is a thin chevron drawn with a mask, not the default triangle', () => {
+        const rule = css.match(/\.library-sort::picker-icon \{([^}]*)\}/)[1];
+        expect(rule).toMatch(/content:\s*''/);
+        expect(rule).toMatch(/mask:\s*var\(--sort-chevron\)/);
+        expect(css).toMatch(/--sort-chevron:[^;]*stroke-width='1\.25'/);
+    });
 });
