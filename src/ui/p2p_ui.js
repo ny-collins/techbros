@@ -60,6 +60,9 @@ export const p2pUI = {
     currentRole: null,
     activeTransfers: new Set(),
     connectionQrCode: null,
+    outbox: [],
+    _flushing: false,
+    _initialised: false,
 
     init() {
         this._bindRoleSelection();
@@ -125,6 +128,111 @@ export const p2pUI = {
         }, false);
     },
 
+    // Called each time the Airshare view opens. The first call wires the page;
+    // later calls only put back what cleanup() removed when the view was left
+    // (before this, coming back to Airshare left transfers and chat unrendered).
+    activate() {
+        if (!this._initialised) {
+            this._initialised = true;
+            this.init();
+        } else if (!this._boundHandlers) {
+            this._bindP2PEvents();
+        }
+        if (this.scannerEscapeHandler) {
+            document.addEventListener('keydown', this.scannerEscapeHandler);
+        }
+        this._syncConnectionView();
+        this._renderOutbox();
+        this._flushOutbox();
+    },
+
+    _syncConnectionView() {
+        const dashboard = this.elements.dashboardView;
+        if (!dashboard) return;
+        const dashboardShown = !dashboard.classList.contains('hidden');
+        if (p2p._isConnected()) {
+            if (!dashboardShown) this._showDashboard(p2p.remoteName);
+        } else if (dashboardShown && this.elements.statusText) {
+            this.elements.statusText.textContent = 'Disconnected';
+        }
+    },
+
+    _showDashboard(peer) {
+        this.elements.handshakeView.classList.add('hidden');
+        this.elements.dashboardView.classList.remove('hidden');
+
+        if (this.elements.btnConnect) {
+            this.elements.btnConnect.textContent = 'Connect with code';
+            this.elements.btnConnect.disabled = false;
+        }
+
+        this._renderLocalDeviceName();
+        this._renderDashboardPeerName(p2p.remoteName || peer);
+        if (this.elements.dashboardLocalName) {
+            this.elements.dashboardLocalName.textContent = p2p.deviceName
+                ? `You · ${p2p.deviceName}`
+                : '';
+        }
+        if (this.elements.statusText) this.elements.statusText.textContent = 'Connected';
+    },
+
+    // Files waiting for a connection (from "Send via Airshare" in the library).
+    queueOutgoing(files) {
+        const list = (Array.isArray(files) ? files : []).filter(file => file instanceof File);
+        if (!list.length) return;
+        this.outbox.push(...list);
+        this._renderOutbox();
+        if (this._boundHandlers) this._flushOutbox();
+    },
+
+    clearOutgoing() {
+        this.outbox.length = 0;
+        this._renderOutbox();
+    },
+
+    _renderOutbox() {
+        const host = this.elements.handshakeView;
+        if (!host) return;
+        let banner = document.getElementById('airshare-outbox');
+        if (!this.outbox.length || p2p._isConnected()) {
+            banner?.remove();
+            return;
+        }
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'airshare-outbox';
+            banner.className = 'airshare-outbox';
+            banner.setAttribute('role', 'status');
+            const text = document.createElement('span');
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'btn text-btn';
+            cancel.textContent = 'Cancel';
+            cancel.addEventListener('click', () => this.clearOutgoing());
+            banner.append(text, cancel);
+            host.prepend(banner);
+        }
+        banner.firstElementChild.textContent = this.outbox.length === 1
+            ? `Ready to send: ${this.outbox[0].name}. Connect to a device to send it.`
+            : `Ready to send: ${this.outbox.length} files. Connect to a device to send them.`;
+    },
+
+    // One file at a time: the other device approves each one.
+    async _flushOutbox() {
+        if (this._flushing) return;
+        this._flushing = true;
+        try {
+            while (this.outbox.length && this._boundHandlers && p2p._isConnected()) {
+                const file = this.outbox.shift();
+                this._renderOutbox();
+                await p2p.sendFile(file);
+            }
+        } finally {
+            this._flushing = false;
+            this._renderOutbox();
+        }
+    },
+
     hasActiveTransfers() {
         return this.activeTransfers.size > 0;
     },
@@ -133,10 +241,10 @@ export const p2pUI = {
         this._closeManualScanner();
         if (this.scannerEscapeHandler) {
             document.removeEventListener('keydown', this.scannerEscapeHandler);
-            this.scannerEscapeHandler = null;
         }
 
         p2p.rejectPendingIncomingTransfers('Airshare view closed');
+        this.clearOutgoing();
         
         this.activeTransfers.clear();
         
@@ -498,6 +606,7 @@ export const p2pUI = {
                     p2p.endSession();
                     this._renderLocalDeviceName();
                     this.activeTransfers.clear();
+                    this.clearOutgoing();
                     common.showToast('Disconnected', 'info');
                 };
 
@@ -557,23 +666,10 @@ export const p2pUI = {
                 }
             },
             onConnected: (e) => {
-                this.elements.handshakeView.classList.add('hidden');
-                this.elements.dashboardView.classList.remove('hidden');
-
-                if (this.elements.btnConnect) {
-                    this.elements.btnConnect.textContent = 'Connect with code';
-                    this.elements.btnConnect.disabled = false;
-                }
-
-                this._renderLocalDeviceName();
-                this._renderDashboardPeerName(p2p.remoteName || e.detail.peer);
-                if (this.elements.dashboardLocalName) {
-                    this.elements.dashboardLocalName.textContent = p2p.deviceName
-                        ? `You · ${p2p.deviceName}`
-                        : '';
-                }
-                if (this.elements.statusText) this.elements.statusText.textContent = 'Connected';
+                this._showDashboard(e.detail.peer);
                 common.showToast('Connected!', 'success');
+                this._renderOutbox();
+                this._flushOutbox();
             },
             onPeerInfo: (e) => this._renderDashboardPeerName(e.detail.name),
             onSignalGenerated: (e) => {

@@ -45,7 +45,7 @@ describe('library list rendering', () => {
         const menu = card.querySelector('.resource-actions-menu');
         expect(menu.classList.contains('open')).toBe(true);
         expect(button.getAttribute('aria-expanded')).toBe('true');
-        expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(4);
+        expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(5);
 
         button.click();
         expect(card.querySelectorAll('.resource-actions-menu')).toHaveLength(1);

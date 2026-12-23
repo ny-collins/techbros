@@ -166,11 +166,13 @@ export const library = {
         bar.innerHTML = `
             <span>${this.selectedIds.size} selected</span>
             <button class="btn secondary small" data-selection="pin"><i class="ph ph-push-pin"></i> Pin offline</button>
+            <button class="btn secondary small" data-selection="airshare"><i class="ph ph-share-network"></i> Send via Airshare</button>
             <button class="btn primary small" data-selection="download"><i class="ph ph-download-simple"></i> Download</button>
             <button class="btn-icon" data-selection="clear" aria-label="Clear selection"><i class="ph ph-x"></i></button>
         `;
         bar.querySelector('[data-selection="pin"]').onclick = () => this._bulkPin();
         bar.querySelector('[data-selection="download"]').onclick = () => this._bulkDownload();
+        bar.querySelector('[data-selection="airshare"]').onclick = () => this._bulkAirshare();
         if (this._bulkBusy) this._setBulkBusy(true);
         bar.querySelector('[data-selection="clear"]').onclick = () => {
             this.selectedIds.clear();
@@ -228,6 +230,73 @@ export const library = {
         this._refreshSelectionUI();
         if (this.currentFolder) this.renderFolder(this.currentFolder, { push: false });
         else this.renderHome();
+    },
+
+    // Fetches each resource as a File. A failure is counted and the rest go on.
+    async _collectAirshareFiles(resources, onProgress) {
+        const files = [];
+        let failed = 0;
+        for (const resource of resources) {
+            try {
+                files.push(await store.fetchResourceFile(resource, onProgress));
+            } catch (error) {
+                console.error('[Library] Could not prepare for Airshare:', resource?.id, error);
+                failed++;
+            }
+        }
+        return { files, failed };
+    },
+
+    // The UI manager owns the lazily loaded Airshare modules; it queues the
+    // files, opens the Airshare view and sends once a device is connected.
+    _handOffToAirshare(files) {
+        window.dispatchEvent(new CustomEvent('airshare:send', { detail: { files } }));
+    },
+
+    async _sendOneToAirshare(resource) {
+        if (!store.canAirshare(resource)) {
+            common.showToast('Airshare cannot send this type of file', 'error');
+            return;
+        }
+        const { files } = await this._collectAirshareFiles([resource], (percent) => {
+            common.showToast(`Preparing for Airshare ${percent}%`, 'info', 800);
+        });
+        if (!files.length) {
+            common.showToast('Could not read this file. Check your connection and try again.', 'error');
+            return;
+        }
+        this._handOffToAirshare(files);
+    },
+
+    async _bulkAirshare() {
+        if (this._bulkBusy) return;
+        const resources = [...this.selectedIds]
+            .map(id => store.getResources().find(item => item.id === id))
+            .filter(Boolean);
+        const sendable = resources.filter(item => store.canAirshare(item));
+        const skipped = this.selectedIds.size - sendable.length;
+        this._setBulkBusy(true);
+
+        let collected = { files: [], failed: 0 };
+        try {
+            collected = await this._collectAirshareFiles(sendable);
+        } finally {
+            this._setBulkBusy(false);
+        }
+
+        const failed = skipped + collected.failed;
+        if (!collected.files.length) {
+            common.showToast(this._bulkSummary(0, 'ready to send', 0, failed), 'error', 6000);
+            return;
+        }
+        if (failed) {
+            common.showToast(this._bulkSummary(collected.files.length, 'ready to send', 0, failed), 'warning', 6000);
+        }
+        // Sending twice would ask the other device twice, so the selection is
+        // cleared once the files have been handed over, even if some failed.
+        this.selectedIds.clear();
+        this._refreshSelectionUI();
+        this._handOffToAirshare(collected.files);
     },
 
     async _bulkDownload() {
@@ -646,7 +715,8 @@ export const library = {
                 <button type="button" role="menuitem" data-action="open"><i class="ph ph-eye"></i><span>Open</span></button>
                 <button type="button" role="menuitem" data-action="pin"><i class="ph ph-push-pin"></i><span>${pinBtn.classList.contains('active') ? 'Unpin' : 'Pin offline'}</span></button>
                 <button type="button" role="menuitem" data-action="download"><i class="ph ph-download-simple"></i><span>Download</span></button>
-                <button type="button" role="menuitem" data-action="share"><i class="ph ph-share-network"></i><span>Share</span></button>
+                <button type="button" role="menuitem" data-action="share"><i class="ph ph-link"></i><span>Share link</span></button>
+                ${store.canAirshare(data) ? '<button type="button" role="menuitem" data-action="airshare"><i class="ph ph-share-network"></i><span>Send via Airshare</span></button>' : ''}
             `;
             menu.onclick = (event) => event.stopPropagation();
             menu.querySelector('[data-action="open"]').onclick = () => {
@@ -669,6 +739,13 @@ export const library = {
                     common.showToast(error.message || 'Download failed', 'error');
                 }
             };
+            const airshareItem = menu.querySelector('[data-action="airshare"]');
+            if (airshareItem) {
+                airshareItem.onclick = () => {
+                    this._closeMenus();
+                    this._sendOneToAirshare(data);
+                };
+            }
             menu.querySelector('[data-action="share"]').onclick = async () => {
                 menu.classList.remove('open');
                 if (navigator.share) {

@@ -7,6 +7,25 @@ const LEGACY_RESOURCE_CACHE = 'techbros-resources-v1';
 const PINNED_KEY = 'techbros_pinned';
 const PINNED_META_KEY = 'techbros_pinned_meta';
 const UPLOAD_SESSION_KEY = 'techbros_upload_session';
+
+// Airshare only accepts these types (see ALLOWED_MIME_TYPES in p2p.js, which a
+// test keeps in step with this list), so the library offers "Send via Airshare"
+// only for files whose extension maps to one of them.
+const AIRSHARE_MIME_BY_EXT = {
+    pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', html: 'text/html',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
+    webp: 'image/webp', svg: 'image/svg+xml',
+    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
+    mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg',
+    zip: 'application/zip'
+};
+const AIRSHARE_MAX_BYTES = 500 * 1024 * 1024;
 const UPLOAD_SESSION_MAX_AGE_MS = 5 * 60 * 60 * 1000;
 const UPLOAD_CHUNK_SIZE = 6 * 1024 * 1024;
 
@@ -143,6 +162,41 @@ class Store {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         return blob;
+    }
+
+    // The key names the file; when it has no extension, the URL's is used.
+    airshareName(resource) {
+        let name = String(resource?.id || resource?.title || '').split('/').pop();
+        if (!/\.[A-Za-z0-9]+$/.test(name)) {
+            const fromUrl = String(resource?.url || '').split(/[?#]/)[0].split('/').pop();
+            const ext = /\.[A-Za-z0-9]+$/.exec(fromUrl);
+            if (ext) name += ext[0];
+        }
+        return name.slice(-255);
+    }
+
+    airshareMime(resource) {
+        const name = this.airshareName(resource);
+        const dot = name.lastIndexOf('.');
+        return dot === -1 ? null : (AIRSHARE_MIME_BY_EXT[name.slice(dot + 1).toLowerCase()] || null);
+    }
+
+    canAirshare(resource) {
+        return !!resource?.url && !!this.airshareMime(resource) && !(resource.size > AIRSHARE_MAX_BYTES);
+    }
+
+    // The same bytes as Download (the service worker answers pinned files from
+    // the offline cache), returned as a File instead of being saved to disk.
+    async fetchResourceFile(resource, progressCallback) {
+        if (!resource?.url) throw new Error('Resource URL is missing');
+        const mime = this.airshareMime(resource);
+        if (!mime) throw new Error('Airshare cannot send this type of file');
+
+        const response = await errorHandler.safeFetch(resource.url);
+        if (!response.ok) throw new Error(`Could not read the file: ${response.status} ${response.statusText}`);
+
+        const blob = await this._trackProgress(response, resource.size, progressCallback).blob();
+        return new File([blob], this.airshareName(resource), { type: mime });
     }
 
     // Reports progress while the body flows through, without collecting it in a

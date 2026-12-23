@@ -69,13 +69,29 @@ class UIManager {
             return true;
         });
 
+        window.addEventListener('airshare:send', (event) => {
+            this.sendToAirshare(event.detail?.files);
+        });
+
         this._setupExportButtons();
         this._checkInstallation();
     }
 
-    async _initP2PView() {
-        if (this.p2pLoaded) return;
+    // "Send via Airshare" in the library hands over ready-to-send files.
+    async sendToAirshare(files) {
+        const list = (Array.isArray(files) ? files : []).filter(file => file instanceof File);
+        if (!list.length) return;
+        try {
+            const { p2pUI: airshareUI } = await this.loadP2PModules();
+            airshareUI.queueOutgoing(list);
+        } catch (error) {
+            common.showToast('Failed to load Airshare', 'error');
+            return;
+        }
+        await router.navigateTo('p2p');
+    }
 
+    async _initP2PView() {
         try {
             let loadingToast = null;
             const slowTimer = setTimeout(() => {
@@ -93,7 +109,7 @@ class UIManager {
                 }
             }
 
-            p2pUIModule.init();
+            p2pUIModule.activate();
 
             if (typeof router !== 'undefined' && router.setP2PUI) {
                 router.setP2PUI(p2pUIModule);

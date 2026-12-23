@@ -29,7 +29,7 @@ const DEVICE_NAME_ANIMALS = [
     'Badger', 'Beaver', 'Dolphin', 'Falcon', 'Finch', 'Fox', 'Gecko', 'Heron',
     'Koala', 'Lynx', 'Otter', 'Panda', 'Rabbit', 'Robin', 'Tiger', 'Wren'
 ];
-const ALLOWED_MIME_TYPES = [
+export const ALLOWED_MIME_TYPES = [
     'application/pdf', 'text/plain', 'text/markdown', 'text/html',
     'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
