@@ -36,7 +36,7 @@
             </div>
 
             <div class="splash-error hidden" id="splash-error">
-                <i class="ph ph-warning-circle"></i>
+                <i class="ph ph-warning-circle" aria-hidden="true"></i>
                 <p>Failed to load application</p>
                 <button class="btn small primary" data-action="reload">Retry</button>
             </div>
@@ -58,25 +58,25 @@
                     <span class="brand-title">TechBros</span>
                 </button>
                 <button id="sidebar-close" class="btn-icon sidebar-close-btn" aria-label="Close Sidebar">
-                    <i class="ph ph-x"></i>
+                    <i class="ph ph-x" aria-hidden="true"></i>
                 </button>
             </div>
 
             <nav class="nav-menu" aria-label="Primary navigation">
                 <a href="#library" class="nav-link active" aria-current="page">
-                    <i class="ph ph-books"></i> <span>Library</span>
+                    <i class="ph ph-books" aria-hidden="true"></i> <span>Library</span>
                 </a>
                 <a href="#p2p" class="nav-link">
-                    <i class="ph ph-share-network"></i> <span>Airshare</span>
+                    <i class="ph ph-share-network" aria-hidden="true"></i> <span>Airshare</span>
                 </a>
                 <a href="#export" class="nav-link">
-                    <i class="ph ph-database"></i> <span>Your data</span>
+                    <i class="ph ph-database" aria-hidden="true"></i> <span>Your data</span>
                 </a>
                 <a href="#about" class="nav-link">
-                    <i class="ph ph-info"></i> <span>About</span>
+                    <i class="ph ph-info" aria-hidden="true"></i> <span>About</span>
                 </a>
                 <a href="#help" class="nav-link">
-                    <i class="ph ph-question"></i> <span>Help</span>
+                    <i class="ph ph-question" aria-hidden="true"></i> <span>Help</span>
                 </a>
             </nav>
 
@@ -97,7 +97,7 @@
             <header id="main-header" class="top-bar">
                 <div class="top-bar-left">
                     <button id="mobile-menu-toggle" class="btn-icon mobile-only" aria-label="Menu" aria-controls="main-sidebar">
-                        <i class="ph ph-list"></i>
+                        <i class="ph ph-list" aria-hidden="true"></i>
                     </button>
                     <div class="search-container">
                         <i class="ph ph-magnifying-glass search-icon" aria-hidden="true"></i>
@@ -110,10 +110,10 @@
                 
                 <div class="actions">
                     <button id="btn-clear-cache" class="btn-icon tooltip" data-tooltip="Remove downloaded files" aria-label="Remove downloaded files">
-                        <i class="ph ph-trash"></i>
+                        <i class="ph ph-trash" aria-hidden="true"></i>
                     </button>
                     <button id="theme-toggle" class="btn-icon" aria-label="Toggle Theme">
-                        <i class="ph ph-moon"></i>
+                        <i class="ph ph-moon" aria-hidden="true"></i>
                     </button>
                 </div>
             </header>
@@ -125,8 +125,8 @@
                         <p class="subtitle">Browse everything, save what you need offline</p>
                     </div>
                     <div class="view-toggles">
-                        <button id="view-grid" class="btn-icon" title="Grid View" aria-label="Grid view" aria-pressed="false"><i class="ph ph-squares-four"></i></button>
-                        <button id="view-list" class="btn-icon active" title="List View" aria-label="List view" aria-pressed="true"><i class="ph ph-list-dashes"></i></button>
+                        <button id="view-grid" class="btn-icon" title="Grid View" aria-label="Grid view" aria-pressed="false"><i class="ph ph-squares-four" aria-hidden="true"></i></button>
+                        <button id="view-list" class="btn-icon active" title="List View" aria-label="List view" aria-pressed="true"><i class="ph ph-list-dashes" aria-hidden="true"></i></button>
                     </div>
                 </div>
 
@@ -138,7 +138,7 @@
             <section id="resource-view" class="view-section">
                 <div class="player-header">
                     <button id="btn-back-library" class="btn-back">
-                        <i class="ph ph-arrow-left"></i> <span>Back</span>
+                        <i class="ph ph-arrow-left" aria-hidden="true"></i> <span>Back</span>
                     </button>
                 </div>
                 <div id="player-container" class="player-container"></div>
@@ -158,23 +158,23 @@
 
                     <div class="p2p-role-selection">
                         <button id="btn-role-host" class="role-card">
-                            <div class="icon-wrapper"><i class="ph ph-qr-code"></i></div>
+                            <div class="icon-wrapper"><i class="ph ph-qr-code" aria-hidden="true"></i></div>
                             <span class="role-card-title">Show QR</span>
-                            <p>Display a connection QR for the other device to scan.</p>
+                            <span class="role-card-desc">Display a connection QR for the other device to scan.</span>
                         </button>
                         <button id="btn-role-join" class="role-card">
-                            <div class="icon-wrapper"><i class="ph ph-scan"></i></div>
+                            <div class="icon-wrapper"><i class="ph ph-scan" aria-hidden="true"></i></div>
                             <span class="role-card-title">Scan QR</span>
-                            <p>Scan the other device's QR. Both devices can share files after connecting.</p>
+                            <span class="role-card-desc">Scan the other device's QR. Both devices can share files after connecting.</span>
                         </button>
                     </div>
 
                     <div id="host-panel" class="p2p-panel hidden">
-                        <button class="btn-back-role"><i class="ph ph-arrow-left"></i> Back</button>
+                        <button class="btn-back-role"><i class="ph ph-arrow-left" aria-hidden="true"></i> Back</button>
                         
                         <div class="connection-guide">
                             <div class="guide-step">
-                                <i class="ph ph-globe-hemisphere-west"></i>
+                                <i class="ph ph-globe-hemisphere-west" aria-hidden="true"></i>
                                 <p>Pair over the internet. Once connected, either device can send files or chat.</p>
                             </div>
                         </div>
@@ -207,25 +207,18 @@
                             <p class="airshare-offline-note">Offline pairing needs both devices on the same Wi-Fi or hotspot and a two-way QR exchange.</p>
                             <div id="host-qr-display" class="qr-display hidden"></div>
                             <button id="btn-scan-host-qr" class="btn secondary full-width hidden">
-                                <i class="ph ph-qr-code"></i> Scan response QR
+                                <i class="ph ph-qr-code" aria-hidden="true"></i> Scan response QR
                             </button>
                         </div>
                     </div>
 
                     <div id="join-panel" class="p2p-panel hidden">
-                        <button class="btn-back-role"><i class="ph ph-arrow-left"></i> Back</button>
-
-                        <div class="connection-guide">
-                            <div class="guide-step">
-                                <i class="ph ph-scan"></i>
-                                <p>Scan the QR shown on the other device. You can both send files after connecting.</p>
-                            </div>
-                        </div>
+                        <button class="btn-back-role"><i class="ph ph-arrow-left" aria-hidden="true"></i> Back</button>
 
                         <div class="p2p-card">
                             <h3>Connect to another device</h3>
                             <button id="btn-scan-qr" class="btn primary full-width">
-                                <i class="ph ph-scan"></i> Scan connection QR
+                                <i class="ph ph-scan" aria-hidden="true"></i> Scan connection QR
                             </button>
                             <p class="airshare-option-note">One scan. Internet is used to establish the connection.</p>
 
@@ -242,7 +235,7 @@
                             <div class="airshare-offline-option">
                                 <p>Without internet? Both devices need the same Wi-Fi or hotspot; offline pairing uses two QR scans.</p>
                                 <button id="btn-scan-offline-qr" class="btn secondary full-width">
-                                    <i class="ph ph-wifi-slash"></i> Connect with offline QR
+                                    <i class="ph ph-wifi-slash" aria-hidden="true"></i> Connect with offline QR
                                 </button>
                             </div>
                             <p id="join-qr-instruction" class="instruction hidden" aria-live="polite"></p>
@@ -266,7 +259,7 @@
                         <div class="dashboard-header-actions">
                             <span id="dashboard-local-name" class="dashboard-local-name"></span>
                             <button id="btn-disconnect" class="btn-icon danger small" title="Disconnect" aria-label="Disconnect from peer">
-                                <i class="ph ph-power"></i>
+                                <i class="ph ph-power" aria-hidden="true"></i>
                             </button>
                         </div>
                     </div>
@@ -278,7 +271,7 @@
                     <div class="dashboard-footer chat-footer">
                         <div class="chat-input-wrapper">
                             <button id="btn-attach" class="btn-icon attachment-btn" title="Send File" aria-label="Attach a file">
-                                <i class="ph ph-plus"></i>
+                                <i class="ph ph-plus" aria-hidden="true"></i>
                             </button>
                             <div class="chat-input-container">
                                 <input type="text" id="chat-msg-input" placeholder="Type a message..." aria-label="Message" autocomplete="off">
@@ -306,7 +299,7 @@
                         <p id="qr-scanner-instructions" class="qr-scanner-instructions"></p>
                         <div class="qr-camera-notice">
                             <i class="ph ph-camera" aria-hidden="true"></i>
-                            <p>Use the camera permission button below and allow it in your browser prompt. Or choose <strong>Scan an Image File</strong> if you cannot use a camera. Camera video stays on this device.</p>
+                            <p>Allow camera access when your browser asks. No camera? Choose <strong>Scan an Image File</strong> and pick a saved QR image. Video stays on this device.</p>
                         </div>
                         <div id="qr-reader" class="qr-reader" aria-label="QR code scanner"></div>
                     </div>
@@ -315,7 +308,7 @@
 
             <section id="export-view" class="view-section">
                 <div class="header-text">
-                    <h2><i class="ph ph-database"></i> Your data</h2>
+                    <h2><i class="ph ph-database" aria-hidden="true"></i> Your data</h2>
                     <p class="subtitle">Back up your settings, export the catalog and manage storage on this device</p>
                 </div>
 
@@ -323,7 +316,7 @@
                     <div class="setting-item">
                         <div class="setting-info">
                             <div class="setting-icon">
-                                <i class="ph ph-gear-six"></i>
+                                <i class="ph ph-gear-six" aria-hidden="true"></i>
                             </div>
                             <div class="setting-content">
                                 <h3>Settings backup</h3>
@@ -332,10 +325,10 @@
                         </div>
                         <div class="setting-actions">
                             <button id="btn-export-settings" class="btn primary small">
-                                <i class="ph ph-download-simple"></i> Export
+                                <i class="ph ph-download-simple" aria-hidden="true"></i> Export
                             </button>
                             <button id="btn-import-settings" class="btn secondary small">
-                                <i class="ph ph-upload-simple"></i> Import
+                                <i class="ph ph-upload-simple" aria-hidden="true"></i> Import
                             </button>
                             <input type="file" id="input-import-settings" accept="application/json,.json" class="hidden" aria-label="Settings file to import">
                         </div>
@@ -344,7 +337,7 @@
                     <div class="setting-item">
                         <div class="setting-info">
                             <div class="setting-icon">
-                                <i class="ph ph-list-bullets"></i>
+                                <i class="ph ph-list-bullets" aria-hidden="true"></i>
                             </div>
                             <div class="setting-content">
                                 <h3>Library catalog</h3>
@@ -352,14 +345,14 @@
                             </div>
                         </div>
                         <button id="btn-export-catalog" class="btn secondary small">
-                            <i class="ph ph-file-text"></i> Export
+                            <i class="ph ph-file-text" aria-hidden="true"></i> Export
                         </button>
                     </div>
 
                     <div class="setting-item">
                         <div class="setting-info">
                             <div class="setting-icon">
-                                <i class="ph ph-hard-drives"></i>
+                                <i class="ph ph-hard-drives" aria-hidden="true"></i>
                             </div>
                             <div class="setting-content">
                                 <h3>Storage on this device</h3>
@@ -367,7 +360,7 @@
                             </div>
                         </div>
                         <button id="btn-clear-all-data" class="btn danger small">
-                            <i class="ph ph-trash"></i> Erase all app data
+                            <i class="ph ph-trash" aria-hidden="true"></i> Erase all app data
                         </button>
                     </div>
                 </div>
@@ -376,7 +369,7 @@
             <section id="about-view" class="view-section">
                 <div class="header-text">
                     <div class="about-header-content">
-                        <img src="/favicon.png" alt="TechBros" class="about-logo">
+                        <img src="/favicon.png" alt="" class="about-logo">
                         <div>
                             <h2>TechBros Library</h2>
                             <p class="subtitle">Offline-first education platform</p>
@@ -387,7 +380,7 @@
                 <div class="about-content">
                     <div class="about-block">
                         <div class="block-header">
-                            <i class="ph ph-target"></i>
+                            <i class="ph ph-target" aria-hidden="true"></i>
                             <h3>Mission</h3>
                         </div>
                         <p>Education shouldn't depend on your internet connection. TechBros helps you find educational resources, save selected files for offline use, and share materials directly with other devices.</p>
@@ -395,7 +388,7 @@
 
                     <div class="about-block">
                         <div class="block-header">
-                            <i class="ph ph-shield-check"></i>
+                            <i class="ph ph-shield-check" aria-hidden="true"></i>
                             <h3>Privacy</h3>
                         </div>
                         <p>Your preferences and offline copies stay on your device. Library files are served from project storage. There are no accounts and no analytics.</p>
@@ -403,13 +396,13 @@
 
                     <div class="about-block">
                         <div class="block-header">
-                            <i class="ph ph-download"></i>
+                            <i class="ph ph-download" aria-hidden="true"></i>
                             <h3>Installation</h3>
                         </div>
                         <p>For the best experience, install TechBros as a native app on your device.</p>
                         <div class="install-action" id="install-container">
                             <button id="btn-install-pwa" class="btn primary hidden">
-                                <i class="ph ph-download-simple"></i> Install App
+                                <i class="ph ph-download-simple" aria-hidden="true"></i> Install App
                             </button>
                         </div>
                     </div>
@@ -418,14 +411,14 @@
                         <div class="version-info">
                             <span id="app-version-about"></span>
                             <span class="separator">•</span>
-                            <span>Built with <i class="ph ph-heart" style="color: var(--danger);"></i> by <strong>Collins Mwangi</strong></span>
+                            <span>Built with <i class="ph ph-heart" style="color: var(--danger);" aria-hidden="true"></i> by <strong>Collins Mwangi</strong></span>
                         </div>
                         <div class="footer-links">
                             <a href="https://github.com/ny-collins/techbros" target="_blank" rel="noopener noreferrer" class="btn secondary small">
-                                <i class="ph ph-github-logo"></i> View Source
+                                <i class="ph ph-github-logo" aria-hidden="true"></i> View Source
                             </a>
                             <a href="https://github.com/ny-collins/techbros/issues" target="_blank" rel="noopener noreferrer" class="btn secondary small">
-                                <i class="ph ph-bug"></i> Report Issue
+                                <i class="ph ph-bug" aria-hidden="true"></i> Report Issue
                             </a>
                         </div>
                     </div>
@@ -434,21 +427,21 @@
 
              <section id="help-view" class="view-section">
                 <div class="header-text">
-                    <h2><i class="ph ph-question"></i> Help Center</h2>
+                    <h2><i class="ph ph-question" aria-hidden="true"></i> Help Center</h2>
                     <p class="subtitle">Quick guides to get you started</p>
                 </div>
 
                 <div class="help-list">
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-books"></i>
+                            <i class="ph ph-books" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Using the Library</h3>
                             <p>Your library is the main view where all your resources are displayed. Here's how to navigate:</p>
                             <ul>
                                 <li><strong>Search:</strong> Use the search bar at the top to find resources instantly. Search works even with typos.</li>
-                                <li><strong>View Modes:</strong> Switch between Grid <i class="ph ph-squares-four"></i> and List <i class="ph ph-list-dashes"></i> views using the toggles.</li>
+                                <li><strong>View Modes:</strong> Switch between Grid <i class="ph ph-squares-four" aria-hidden="true"></i> and List <i class="ph ph-list-dashes" aria-hidden="true"></i> views using the toggles.</li>
                                 <li><strong>Categories:</strong> Browse PDFs, Word documents, presentations, and spreadsheets separately, or choose Browse all files to see the full library.</li>
                                 <li><strong>Sort:</strong> Open a category or Browse all files, then use the sort menu next to the view toggles.</li>
                                 <li><strong>Open Resource:</strong> Click a file row or its name to open it. Use the actions menu for pinning, downloading, and sharing.</li>
@@ -458,7 +451,7 @@
 
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-file-pdf"></i>
+                            <i class="ph ph-file-pdf" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Viewing Resources</h3>
@@ -475,7 +468,7 @@
 
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-share-network"></i>
+                            <i class="ph ph-share-network" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Airshare File Sharing</h3>
@@ -492,6 +485,15 @@
                             </div>
 
                             <div class="help-subsection">
+                                <h4>To Send a Library File:</h4>
+                                <ol>
+                                    <li>Open a file's actions menu and choose <strong>Send via Airshare</strong>, or select several files and use <strong>Send via Airshare</strong> in the selection bar</li>
+                                    <li>If no device is connected yet, pair one; the files go out as soon as it connects</li>
+                                    <li>The other device approves each file. Files over 500 MiB, or of a type Airshare does not carry, cannot be sent</li>
+                                </ol>
+                            </div>
+
+                            <div class="help-subsection">
                                 <h4>To Connect Offline:</h4>
                                 <ol>
                                     <li>Choose <strong>Use offline QR</strong> on the device showing the offer</li>
@@ -501,7 +503,7 @@
                             </div>
 
                             <div class="help-tip">
-                                <i class="ph ph-info"></i>
+                                <i class="ph ph-info" aria-hidden="true"></i>
                                 <p><strong>Offline QR:</strong> allow camera access when the browser asks, or choose a QR image from your files. Both devices must be on the same Wi-Fi or hotspot. Online pairing may route through a relay server when a direct connection is not possible.</p>
                             </div>
                         </div>
@@ -509,7 +511,7 @@
 
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-cloud-arrow-up"></i>
+                            <i class="ph ph-cloud-arrow-up" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Adding Resources</h3>
@@ -523,7 +525,7 @@
 
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-wifi-slash"></i>
+                            <i class="ph ph-wifi-slash" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Offline Mode</h3>
@@ -539,13 +541,13 @@
 
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-gear-six"></i>
+                            <i class="ph ph-gear-six" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Settings & Customization</h3>
                             <ul>
-                                <li><strong>Theme:</strong> Click the moon/sun icon <i class="ph ph-moon"></i> in the top bar to switch between dark and light modes.</li>
-                                <li><strong>Remove downloaded files:</strong> Use the trash icon <i class="ph ph-trash"></i> in the top bar to remove files saved for offline use. Your settings stay.</li>
+                                <li><strong>Theme:</strong> Click the moon/sun icon <i class="ph ph-moon" aria-hidden="true"></i> in the top bar to switch between dark and light modes.</li>
+                                <li><strong>Remove downloaded files:</strong> Use the trash icon <i class="ph ph-trash" aria-hidden="true"></i> in the top bar to remove files saved for offline use. Your settings stay.</li>
                                 <li><strong>Your data:</strong> Export or restore your settings, export the library catalog, see storage use, or erase all app data.</li>
                                 <li><strong>View Layout:</strong> Your preferred view mode (grid/list) is saved automatically.</li>
                             </ul>
@@ -554,7 +556,7 @@
 
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-keyboard"></i>
+                            <i class="ph ph-keyboard" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Keyboard Shortcuts</h3>
@@ -581,7 +583,7 @@
 
                     <div class="help-item">
                         <div class="help-icon">
-                            <i class="ph ph-warning"></i>
+                            <i class="ph ph-warning" aria-hidden="true"></i>
                         </div>
                         <div class="help-content">
                             <h3>Troubleshooting</h3>
