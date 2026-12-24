@@ -306,59 +306,46 @@
                 </div>
             </section>
 
-            <section id="export-view" class="view-section">
+            <section id="export-view" class="view-section page-prose">
                 <div class="header-text">
-                    <h2><i class="ph ph-database" aria-hidden="true"></i> Your data</h2>
-                    <p class="subtitle">Back up your settings, export the catalog and manage storage on this device</p>
+                    <h2>Your data</h2>
+                    <p class="subtitle">What TechBros keeps on this device, and how to back it up or clear it.</p>
                 </div>
 
-                <div class="settings-list">
-                    <div class="setting-item">
-                        <div class="setting-info">
-                            <div class="setting-icon">
-                                <i class="ph ph-gear-six" aria-hidden="true"></i>
-                            </div>
-                            <div class="setting-content">
-                                <h3>Settings backup</h3>
-                                <p>Save your theme, layout and sort order to a file, or restore them from one. Useful when moving to a new device.</p>
-                            </div>
-                        </div>
-                        <div class="setting-actions">
-                            <button id="btn-export-settings" class="btn primary small">
-                                <i class="ph ph-download-simple" aria-hidden="true"></i> Export
-                            </button>
-                            <button id="btn-import-settings" class="btn secondary small">
-                                <i class="ph ph-upload-simple" aria-hidden="true"></i> Import
-                            </button>
-                            <input type="file" id="input-import-settings" accept="application/json,.json" class="hidden" aria-label="Settings file to import">
-                        </div>
+                <div class="prose-section">
+                    <h3>Settings backup</h3>
+                    <p>Your theme, layout and sort order. Export them to a file, then import that file on another device to get the same setup.</p>
+                    <div class="prose-actions">
+                        <button id="btn-export-settings" class="btn primary small">
+                            <i class="ph ph-download-simple" aria-hidden="true"></i> Export settings
+                        </button>
+                        <button id="btn-import-settings" class="btn secondary small">
+                            <i class="ph ph-upload-simple" aria-hidden="true"></i> Import settings
+                        </button>
+                        <input type="file" id="input-import-settings" accept="application/json,.json" class="hidden" aria-label="Settings file to import">
                     </div>
+                </div>
 
-                    <div class="setting-item">
-                        <div class="setting-info">
-                            <div class="setting-icon">
-                                <i class="ph ph-list-bullets" aria-hidden="true"></i>
-                            </div>
-                            <div class="setting-content">
-                                <h3>Library catalog</h3>
-                                <p>Download a JSON list of the files in the library: name, type, size and date added.</p>
-                            </div>
-                        </div>
+                <div class="prose-section">
+                    <h3>Library catalog</h3>
+                    <p>A JSON list of every file in the library, with its name, type, size and date added.</p>
+                    <div class="prose-actions">
                         <button id="btn-export-catalog" class="btn secondary small">
-                            <i class="ph ph-file-text" aria-hidden="true"></i> Export
+                            <i class="ph ph-file-text" aria-hidden="true"></i> Export catalog
                         </button>
                     </div>
+                </div>
 
-                    <div class="setting-item">
-                        <div class="setting-info">
-                            <div class="setting-icon">
-                                <i class="ph ph-hard-drives" aria-hidden="true"></i>
-                            </div>
-                            <div class="setting-content">
-                                <h3>Storage on this device</h3>
-                                <p id="storage-info">Calculating storage usage...</p>
-                            </div>
-                        </div>
+                <div class="prose-section">
+                    <h3>Storage</h3>
+                    <p id="storage-info">Calculating storage usage...</p>
+                    <p>To free space and keep your settings, remove downloaded files with the trash button at the top of the screen.</p>
+                </div>
+
+                <div class="prose-section">
+                    <h3>Erase everything</h3>
+                    <p>Removes downloaded files, saved settings and Airshare transfers from this device. The library itself is not affected. This cannot be undone.</p>
+                    <div class="prose-actions">
                         <button id="btn-clear-all-data" class="btn danger small">
                             <i class="ph ph-trash" aria-hidden="true"></i> Erase all app data
                         </button>
@@ -366,7 +353,7 @@
                 </div>
             </section>
 
-            <section id="about-view" class="view-section">
+            <section id="about-view" class="view-section page-prose">
                 <div class="header-text">
                     <div class="about-header-content">
                         <img src="/favicon.png" alt="" class="about-logo">
@@ -377,225 +364,126 @@
                     </div>
                 </div>
 
-                <div class="about-content">
-                    <div class="about-block">
-                        <div class="block-header">
-                            <i class="ph ph-target" aria-hidden="true"></i>
-                            <h3>Mission</h3>
-                        </div>
-                        <p>Education shouldn't depend on your internet connection. TechBros helps you find educational resources, save selected files for offline use, and share materials directly with other devices.</p>
-                    </div>
+                <div class="prose-section">
+                    <h3>What it is</h3>
+                    <p>Education shouldn't depend on your internet connection. TechBros is a library of study files that you can open, keep on your device for offline use, and pass straight to another device with Airshare.</p>
+                </div>
 
-                    <div class="about-block">
-                        <div class="block-header">
-                            <i class="ph ph-shield-check" aria-hidden="true"></i>
-                            <h3>Privacy</h3>
-                        </div>
-                        <p>Your preferences and offline copies stay on your device. Library files are served from project storage. There are no accounts and no analytics.</p>
-                    </div>
+                <div class="prose-section">
+                    <h3>Privacy</h3>
+                    <p>There are no accounts and no analytics. Your settings, pinned files and received files stay on your device. The library catalog and files are downloaded from the project's cloud storage.</p>
+                    <p>Airshare uses a pairing service so two devices can find each other, and a relay server when they cannot connect directly. Files and messages are encrypted in transit and are not stored on any server.</p>
+                </div>
 
-                    <div class="about-block">
-                        <div class="block-header">
-                            <i class="ph ph-download" aria-hidden="true"></i>
-                            <h3>Installation</h3>
-                        </div>
-                        <p>For the best experience, install TechBros as a native app on your device.</p>
-                        <div class="install-action" id="install-container">
-                            <button id="btn-install-pwa" class="btn primary hidden">
-                                <i class="ph ph-download-simple" aria-hidden="true"></i> Install App
-                            </button>
-                        </div>
+                <div class="prose-section">
+                    <h3>Install</h3>
+                    <p>Install TechBros to open it from your home screen or app list, in its own window.</p>
+                    <div class="install-action" id="install-container">
+                        <button id="btn-install-pwa" class="btn primary hidden">
+                            <i class="ph ph-download-simple" aria-hidden="true"></i> Install app
+                        </button>
                     </div>
+                </div>
 
-                    <div class="about-footer">
-                        <div class="version-info">
-                            <span id="app-version-about"></span>
-                            <span class="separator">•</span>
-                            <span>Built with <i class="ph ph-heart" style="color: var(--danger);" aria-hidden="true"></i> by <strong>Collins Mwangi</strong></span>
-                        </div>
-                        <div class="footer-links">
-                            <a href="https://github.com/ny-collins/techbros" target="_blank" rel="noopener noreferrer" class="btn secondary small">
-                                <i class="ph ph-github-logo" aria-hidden="true"></i> View Source
-                            </a>
-                            <a href="https://github.com/ny-collins/techbros/issues" target="_blank" rel="noopener noreferrer" class="btn secondary small">
-                                <i class="ph ph-bug" aria-hidden="true"></i> Report Issue
-                            </a>
-                        </div>
+                <div class="about-footer">
+                    <p class="version-info">
+                        <span id="app-version-about"></span>
+                        <span class="separator" aria-hidden="true">&middot;</span>
+                        <span>Made by <strong>Collins Mwangi</strong></span>
+                    </p>
+                    <div class="footer-links">
+                        <a href="https://github.com/ny-collins/techbros" target="_blank" rel="noopener noreferrer">Source code</a>
+                        <a href="https://github.com/ny-collins/techbros/issues" target="_blank" rel="noopener noreferrer">Report a problem</a>
                     </div>
                 </div>
             </section>
 
-             <section id="help-view" class="view-section">
+            <section id="help-view" class="view-section page-prose">
                 <div class="header-text">
-                    <h2><i class="ph ph-question" aria-hidden="true"></i> Help Center</h2>
-                    <p class="subtitle">Quick guides to get you started</p>
+                    <h2>Help</h2>
+                    <p class="subtitle">How to find, keep and share files.</p>
                 </div>
 
-                <div class="help-list">
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-books" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Using the Library</h3>
-                            <p>Your library is the main view where all your resources are displayed. Here's how to navigate:</p>
-                            <ul>
-                                <li><strong>Search:</strong> Use the search bar at the top to find resources instantly. Search works even with typos.</li>
-                                <li><strong>View Modes:</strong> Switch between Grid <i class="ph ph-squares-four" aria-hidden="true"></i> and List <i class="ph ph-list-dashes" aria-hidden="true"></i> views using the toggles.</li>
-                                <li><strong>Categories:</strong> Browse PDFs, Word documents, presentations, and spreadsheets separately, or choose Browse all files to see the full library.</li>
-                                <li><strong>Sort:</strong> Open a category or Browse all files, then use the sort menu next to the view toggles.</li>
-                                <li><strong>Open Resource:</strong> Click a file row or its name to open it. Use the actions menu for pinning, downloading, and sharing.</li>
-                            </ul>
-                        </div>
-                    </div>
+                <div class="prose-section">
+                    <h3>Find and open files</h3>
+                    <p>Type in the search box to find a file by name; small typos still match. Press <kbd>/</kbd> to jump to it.</p>
+                    <p>Choose a category (PDFs, documents, presentations, spreadsheets) or <strong>Browse all files</strong>. Inside a category, the sort menu and the grid and list buttons change how files are shown.</p>
+                    <p>Click a file to open it. Each file's actions menu offers Open, Pin offline, Download, Share link and, where the file can be sent, Send via Airshare. Select several files to download or send them together.</p>
+                </div>
 
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-file-pdf" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Viewing Resources</h3>
-                            <p>TechBros includes viewers for PDFs, images, audio, and video. Other file types can be downloaded:</p>
-                            <ul>
-                            <li><strong>PDFs:</strong> Scroll continuously, jump to a page, search, zoom, and rotate a page if its orientation looks wrong.</li>
-                            <li><strong>Images:</strong> Swipe or use the navigation controls to browse photos; zoom and rotate as needed.</li>
-                                <li><strong>Videos:</strong> Full video player with play/pause, seeking, and playback speed controls.</li>
-                                <li><strong>Audio:</strong> Audio player with cover art, playback position, and speed controls.</li>
-                                <li><strong>Close Viewer:</strong> Press ESC or use the Back button to return to the library.</li>
-                            </ul>
-                        </div>
-                    </div>
+                <div class="prose-section">
+                    <h3>View files</h3>
+                    <p>PDFs, images, audio and video open inside TechBros. Other file types download instead.</p>
+                    <ul>
+                        <li><strong>PDFs:</strong> scroll through the pages, jump to a page, search, zoom, and rotate a page whose orientation looks wrong.</li>
+                        <li><strong>Images:</strong> swipe or use the arrows to move between images; zoom and rotate as needed.</li>
+                        <li><strong>Video and audio:</strong> play, pause, seek and change the speed. Audio shows cover art when the file has it.</li>
+                    </ul>
+                    <p>Browsers cannot play every video format. MP4 and WebM usually work; MKV and AVI often do not. If a video will not play, download it and open it in a media player.</p>
+                </div>
 
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-share-network" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Airshare File Sharing</h3>
-                            <p>Connect two devices by scanning a QR code, then send files and chat directly between them. Pairing normally needs an internet connection. Without one, use the offline QR option on the same Wi-Fi or hotspot.</p>
-                            
-                            <div class="help-subsection">
-                                <h4>To Connect:</h4>
-                                <ol>
-                                    <li>On one device, choose <strong>Show QR</strong> and keep the QR visible</li>
-                                    <li>On the other device, choose <strong>Scan QR</strong> and scan it</li>
-                                    <li>Both devices can now send files or chat</li>
-                                    <li>Use <strong>Enter a code instead</strong> to connect remotely or when scanning is unavailable</li>
-                                </ol>
-                            </div>
+                <div class="prose-section">
+                    <h3>Use files offline</h3>
+                    <p>While you are online, choose <strong>Pin offline</strong> on a file to keep a copy on this device. Pinned files, the app itself and the last catalog you loaded open without internet. Refreshing the catalog and pairing over the internet need a connection.</p>
+                    <p>To free space, press the trash button <i class="ph ph-trash" aria-hidden="true"></i> at the top of the screen. It removes downloaded files and keeps your settings.</p>
+                </div>
 
-                            <div class="help-subsection">
-                                <h4>To Send a Library File:</h4>
-                                <ol>
-                                    <li>Open a file's actions menu and choose <strong>Send via Airshare</strong>, or select several files and use <strong>Send via Airshare</strong> in the selection bar</li>
-                                    <li>If no device is connected yet, pair one; the files go out as soon as it connects</li>
-                                    <li>The other device approves each file. Files over 500 MiB, or of a type Airshare does not carry, cannot be sent</li>
-                                </ol>
-                            </div>
+                <div class="prose-section">
+                    <h3>Share with Airshare</h3>
+                    <p>Airshare sends files and messages between two devices. Pairing needs internet; after that the transfer goes from device to device, through a relay only when there is no direct route.</p>
 
-                            <div class="help-subsection">
-                                <h4>To Connect Offline:</h4>
-                                <ol>
-                                    <li>Choose <strong>Use offline QR</strong> on the device showing the offer</li>
-                                    <li>Scan the offer on the other device; show its response QR</li>
-                                    <li>Scan that response on the first device to finish pairing</li>
-                                </ol>
-                            </div>
+                    <h4>Connect two devices</h4>
+                    <ol>
+                        <li>On one device, choose <strong>Show QR</strong> and keep the QR visible.</li>
+                        <li>On the other device, choose <strong>Scan QR</strong> and scan it.</li>
+                        <li>Both devices can now send files and chat.</li>
+                    </ol>
+                    <p>If scanning is not possible, show the code under <strong>Use a code instead</strong> on one device and type it under <strong>Enter a code instead</strong> on the other.</p>
 
-                            <div class="help-tip">
-                                <i class="ph ph-info" aria-hidden="true"></i>
-                                <p><strong>Offline QR:</strong> allow camera access when the browser asks, or choose a QR image from your files. Both devices must be on the same Wi-Fi or hotspot. Online pairing may route through a relay server when a direct connection is not possible.</p>
-                            </div>
-                        </div>
-                    </div>
+                    <h4>Send a library file</h4>
+                    <ol>
+                        <li>Open a file's actions menu and choose <strong>Send via Airshare</strong>, or select several files and use <strong>Send via Airshare</strong> in the selection bar.</li>
+                        <li>If no device is connected yet, pair one; the files go out as soon as it connects.</li>
+                        <li>The other device approves each file. Files over 500 MiB, or of a type Airshare does not carry, cannot be sent.</li>
+                    </ol>
 
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-cloud-arrow-up" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Adding Resources</h3>
-                            <p>There are two ways to add resources to your library:</p>
-                            <ul>
-                                <li><strong>Cloud Upload:</strong> Requires the upload secret. Contact the administrator to upload files to the cloud library that sync to all devices.</li>
-                                <li><strong>Airshare Transfer:</strong> Receive files directly from another device using Airshare. These are stored locally on your device only.</li>
-                            </ul>
-                        </div>
-                    </div>
+                    <h4>Connect without internet</h4>
+                    <p>Both devices must be on the same Wi-Fi network or hotspot. Allow camera access when the browser asks, or choose a QR image from your files.</p>
+                    <ol>
+                        <li>On the first device, choose <strong>Use offline QR</strong>.</li>
+                        <li>On the other device, scan that QR, then show the response QR it creates.</li>
+                        <li>Scan the response on the first device to finish pairing.</li>
+                    </ol>
+                </div>
 
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-wifi-slash" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Offline Mode</h3>
-                            <p>TechBros works offline once the app and the files you need are saved on your device:</p>
-                            <ul>
-                                <li>Save files for offline use with the pin button while you are online</li>
-                                <li>The app interface and previously loaded catalog can work offline</li>
-                                <li>Files received through Airshare are stored locally</li>
-                                <li>Refreshing the cloud catalog and starting an online Airshare connection require internet</li>
-                            </ul>
-                        </div>
-                    </div>
+                <div class="prose-section">
+                    <h3>Add files to the library</h3>
+                    <p>Files are added to the shared library by an administrator, who needs the upload secret. Files you receive over Airshare stay on your device only and do not join the shared library.</p>
+                </div>
 
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-gear-six" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Settings & Customization</h3>
-                            <ul>
-                                <li><strong>Theme:</strong> Click the moon/sun icon <i class="ph ph-moon" aria-hidden="true"></i> in the top bar to switch between dark and light modes.</li>
-                                <li><strong>Remove downloaded files:</strong> Use the trash icon <i class="ph ph-trash" aria-hidden="true"></i> in the top bar to remove files saved for offline use. Your settings stay.</li>
-                                <li><strong>Your data:</strong> Export or restore your settings, export the library catalog, see storage use, or erase all app data.</li>
-                                <li><strong>View Layout:</strong> Your preferred view mode (grid/list) is saved automatically.</li>
-                            </ul>
-                        </div>
-                    </div>
+                <div class="prose-section">
+                    <h3>Settings and your data</h3>
+                    <p>The moon and sun button <i class="ph ph-moon" aria-hidden="true"></i> at the top switches between dark and light themes. Your theme, layout and sort order are remembered.</p>
+                    <p>The <strong>Your data</strong> page backs up and restores these settings, exports the library catalog, shows how much space TechBros uses, and can erase everything.</p>
+                </div>
 
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-keyboard" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Keyboard Shortcuts</h3>
-                            <div class="shortcuts-grid">
-                                <div class="shortcut">
-                                    <kbd>ESC</kbd>
-                                    <span>Close viewer or dialog</span>
-                                </div>
-                                <div class="shortcut">
-                                    <kbd>←</kbd> <kbd>→</kbd>
-                                    <span>Navigate photos, or PDF pages when the PDF viewer is focused</span>
-                                </div>
-                                <div class="shortcut">
-                                    <kbd>Space</kbd>
-                                    <span>Scroll PDF pages, or play/pause focused media controls</span>
-                                </div>
-                                <div class="shortcut">
-                                    <kbd>/</kbd>
-                                    <span>Focus search</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <div class="prose-section">
+                    <h3>Keyboard shortcuts</h3>
+                    <dl class="shortcut-list">
+                        <div class="shortcut"><dt><kbd>Esc</kbd></dt><dd>Close the viewer or a dialog</dd></div>
+                        <div class="shortcut"><dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>Previous or next image, or PDF page when the PDF viewer is focused</dd></div>
+                        <div class="shortcut"><dt><kbd>Space</kbd></dt><dd>Scroll a PDF, or play and pause focused media controls</dd></div>
+                        <div class="shortcut"><dt><kbd>/</kbd></dt><dd>Focus the search box</dd></div>
+                    </dl>
+                </div>
 
-                    <div class="help-item">
-                        <div class="help-icon">
-                            <i class="ph ph-warning" aria-hidden="true"></i>
-                        </div>
-                        <div class="help-content">
-                            <h3>Troubleshooting</h3>
-                            <ul>
-                                <li><strong>Resources not loading:</strong> Check your internet connection and refresh the page.</li>
-                                <li><strong>Airshare connection failing:</strong> Online pairing needs an internet connection. Check that the 16-character code is typed correctly, or try the offline QR option if both devices are on the same Wi-Fi.</li>
-                                <li><strong>Video not playing:</strong> Browsers cannot play every format (MKV and AVI often fail; MP4 and WebM usually work). Download the file and open it in a media player instead.</li>
-                                <li><strong>Need storage space?</strong> Use Remove downloaded files (the trash icon in the top bar). Your settings stay.</li>
-                                <li><strong>Still having issues?</strong> Report bugs on <a href="https://github.com/ny-collins/techbros/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</li>
-                            </ul>
-                        </div>
-                    </div>
+                <div class="prose-section">
+                    <h3>Troubleshooting</h3>
+                    <ul>
+                        <li><strong>Files do not load:</strong> check your internet connection and refresh the page.</li>
+                        <li><strong>Airshare will not connect:</strong> pairing over the internet needs a connection. If you typed a code, check that all 16 characters are right. With no internet, use the offline QR steps above.</li>
+                        <li><strong>Still stuck:</strong> report it on <a href="https://github.com/ny-collins/techbros/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>.</li>
+                    </ul>
                 </div>
             </section>
 

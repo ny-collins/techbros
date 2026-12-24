@@ -1750,140 +1750,6 @@ input[type="checkbox"]:checked {
     margin-left: 0.25rem;
 }
 
-.settings-list, .help-list { 
-    display: flex; flex-direction: column; gap: 1.5rem; 
-    max-width: 800px; margin: 0 auto; 
-}
-
-.setting-item, .help-item { 
-    padding: 2rem; background: var(--glass-panel);
-    border: 1px solid var(--glass-border); border-radius: var(--radius-lg);
-    transition: transform 0.2s, border-color 0.2s;
-}
-
-.setting-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 2rem;
-}
-
-.setting-info {
-    display: flex;
-    align-items: flex-start;
-    gap: 1.5rem;
-    flex: 1;
-}
-
-.setting-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-md);
-    background: var(--primary-dim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.setting-icon i {
-    font-size: 1.5rem;
-    color: var(--primary);
-}
-
-.setting-content {
-    flex: 1;
-}
-
-.setting-content h3, .help-item h3 { 
-    margin-bottom: 0.5rem; font-size: 1.2rem; 
-    color: var(--text-main);
-    font-weight: 600;
-}
-
-.help-item {
-    display: flex;
-    gap: 1.5rem;
-}
-
-.help-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-md);
-    background: var(--primary-dim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-}
-
-.help-icon i {
-    font-size: 1.5rem;
-    color: var(--primary);
-}
-
-.help-content {
-    flex: 1;
-}
-
-.setting-content p, .help-item p { 
-    color: var(--text-muted); 
-    margin-bottom: 1rem; 
-    line-height: 1.6; 
-    font-size: 0.95rem;
-}
-
-.help-item ul {
-    margin-left: 1.1rem;
-    margin-bottom: 1rem; 
-    color: var(--text-muted); 
-    list-style: disc;
-}
-
-.help-item li { 
-    margin-bottom: 0.7rem; 
-    display: list-item;
-    line-height: 1.6;
-}
-
-.help-item ul li::marker {
-    color: var(--primary);
-}
-
-.help-item li i {
-    color: var(--primary);
-    margin-top: 2px;
-    flex-shrink: 0;
-}
-
-.help-tip {
-    background: var(--primary-dim);
-    border-left: 3px solid var(--primary);
-    padding: 1rem 1rem 1rem 1.5rem;
-    border-radius: var(--radius-md);
-    margin-top: 1rem;
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-}
-
-.help-tip i {
-    color: var(--primary);
-    font-size: 1.3rem;
-    flex-shrink: 0;
-    margin-top: 2px;
-}
-
-.help-tip p {
-    margin: 0;
-    color: var(--text-main);
-    font-size: 0.95rem;
-}
-
-.help-steps {
-    margin-top: 1rem;
-}
-
 .step {
     display: flex;
     gap: 1rem;
@@ -1952,40 +1818,6 @@ kbd {
     max-width: 900px; 
     margin: 0 auto; 
     text-align: left; 
-}
-
-.about-block { 
-    margin-bottom: 3rem; 
-    background: var(--glass-panel); 
-    padding: 2rem; 
-    border-radius: var(--radius-lg); 
-    border: 1px solid var(--glass-border); 
-}
-
-.block-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 1.5rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid var(--glass-border);
-}
-
-.block-header i {
-    font-size: 1.5rem;
-    color: var(--primary);
-}
-
-.block-header h3 {
-    margin: 0;
-    font-size: 1.4rem;
-    color: var(--text-main);
-}
-
-.about-block p {
-    color: var(--text-muted);
-    line-height: 1.6;
-    margin-bottom: 1rem;
 }
 
 .feature-grid {
@@ -2105,55 +1937,6 @@ kbd {
     display: flex;
     gap: 1rem;
     flex-wrap: wrap;
-}
-
-.help-subsection {
-    margin: 1.5rem 0;
-}
-
-.help-subsection h4 {
-    color: var(--text-main);
-    margin-bottom: 0.75rem;
-    font-size: 1.05rem;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.help-subsection ol {
-    margin-left: 1.5rem;
-    color: var(--text-muted);
-}
-
-.help-subsection li {
-    margin-bottom: 0.5rem;
-    line-height: 1.6;
-}
-
-.shortcuts-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1rem;
-    margin-top: 1rem;
-}
-
-.shortcut {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem;
-    background: var(--bg-surface);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--glass-border);
-}
-
-.shortcut kbd {
-    width: fit-content;
-}
-
-.shortcut span {
-    color: var(--text-muted);
-    font-size: 0.9rem;
 }
 
 .file-info-panel {
@@ -3099,23 +2882,8 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
     .about-header-content { flex-direction: row; gap: 1rem; }
     .about-logo { width: 48px; height: 48px; }
     .about-header-content h2 { font-size: 1.5rem; }
-    .about-block { padding: 1.5rem; }
     .feature-grid { grid-template-columns: 1fr; gap: 1rem; }
-    .shortcuts-grid { grid-template-columns: 1fr; }
     .footer-links { flex-direction: column; }
-    .setting-item {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 1rem;
-    }
-    .setting-item > .btn {
-        width: 100%;
-    }
-    .help-item {
-        gap: 1rem;
-        padding: 1.25rem;
-    }
-
     .pdf-canvas-wrapper { padding: 1rem; }
     .pdf-toolbar { 
         padding: 0.5rem; 
@@ -3490,42 +3258,6 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
         font-size: 0.8rem;
     }
 
-    .settings-list,
-    .help-list {
-        gap: 1rem;
-    }
-
-    .setting-item {
-        padding: 1.25rem;
-        gap: 0.75rem;
-    }
-
-    .setting-info {
-        gap: 1rem;
-    }
-
-    .help-item {
-        flex-direction: column;
-        gap: 0.75rem;
-        padding: 1rem;
-    }
-
-    .help-icon {
-        width: 40px;
-        height: 40px;
-    }
-
-    .about-block {
-        margin-bottom: 1.5rem;
-        padding: 1.1rem;
-        border-radius: var(--radius-md);
-    }
-
-    .block-header {
-        margin-bottom: 1rem;
-        padding-bottom: 0.75rem;
-    }
-
     .feature-card {
         padding: 1rem;
     }
@@ -3712,8 +3444,6 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
     --danger: #c62828;
 }
 
-.setting-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-
 /* Sort control. The shorthand `background` it used to have reset the chevron
    that every <select> gets, so the arrow is back. Browsers with customizable
    selects also get a styled list instead of the operating system's. */
@@ -3791,4 +3521,30 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 :root.theme-reveal *::before,
 :root.theme-reveal *::after {
     transition: none !important;
+}
+
+/* Reading pages (Your data, About, Help): plain sections in one column, no boxes. */
+.page-prose > * { max-width: 44rem; }
+.page-prose > .header-text { margin-bottom: 2rem; }
+.prose-section { padding: 1.75rem 0; border-top: 1px solid var(--glass-border); }
+.prose-section h3 { margin: 0 0 0.6rem; font-size: 1.15rem; font-weight: 700; color: var(--text-main); }
+.prose-section h4 { margin: 1.5rem 0 0.4rem; font-size: 0.95rem; font-weight: 700; color: var(--text-main); }
+.prose-section p, .prose-section li { color: var(--text-muted); line-height: 1.65; }
+.prose-section p { margin: 0 0 0.75rem; }
+.prose-section ul, .prose-section ol { margin: 0 0 0.75rem; padding-left: 1.25rem; }
+.prose-section li { margin-bottom: 0.4rem; }
+.prose-section li::marker { color: var(--primary); }
+.prose-section strong { color: var(--text-main); font-weight: 600; }
+.prose-section > :last-child { margin-bottom: 0; }
+.prose-section i.ph { vertical-align: -0.12em; color: var(--primary); }
+.prose-section .btn i.ph { color: inherit; vertical-align: middle; }
+.prose-section a, .footer-links a { color: var(--primary); text-underline-offset: 3px; }
+.prose-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.shortcut-list { display: grid; grid-template-columns: max-content 1fr; gap: 0.7rem 1.5rem; margin: 0.75rem 0 0; align-items: baseline; }
+.shortcut { display: contents; }
+.shortcut dt { white-space: nowrap; }
+.shortcut dd { margin: 0; color: var(--text-muted); line-height: 1.5; }
+@media (max-width: 480px) {
+    .shortcut-list { grid-template-columns: 1fr; gap: 0.25rem; }
+    .shortcut dd { margin-bottom: 0.6rem; }
 }

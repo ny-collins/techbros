@@ -13,7 +13,7 @@ describe('page polish: Airshare, Your data, About and Help', () => {
 
     test('every icon in the page is hidden from assistive technology', () => {
         const icons = [...doc.querySelectorAll('i.ph, i[class*="ph-"]')];
-        expect(icons.length).toBeGreaterThan(50);
+        expect(icons.length).toBeGreaterThan(25);
         expect(icons.filter(icon => icon.getAttribute('aria-hidden') !== 'true')).toHaveLength(0);
     });
 
@@ -23,7 +23,7 @@ describe('page polish: Airshare, Your data, About and Help', () => {
 
     test('Help explains how to send a library file over Airshare', () => {
         const headings = [...doc.querySelectorAll('#help-view h4')].map(h => h.textContent.trim());
-        expect(headings).toContain('To Send a Library File:');
+        expect(headings).toContain('Send a library file');
         expect(doc.getElementById('help-view').textContent).toMatch(/Send via Airshare/);
     });
 
