@@ -17,17 +17,21 @@ export const viewer = {
     init(router) {
         if (this.elements.backButton) {
             this.elements.backButton.addEventListener('click', () => {
-                this.clear();
-                if (window.snowSystem) window.snowSystem.resume();
+                this.leave();
                 router.navigateTo('library');
             });
         }
 
         document.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && this.currentResource) {
-                this.clear();
-                if (window.snowSystem) window.snowSystem.resume();
-                router.navigateTo('library');
+            if (event.key === 'Escape' && this.currentResource && !event.defaultPrevented) {
+                const field = event.target?.closest?.('input, textarea, select, [contenteditable="true"]');
+                if (field) {
+                    // Escape in a field leaves the field, not the file.
+                    field.blur();
+                } else if (!event.target?.closest?.('[role="dialog"], [role="alertdialog"]') && !document.querySelector('.sidebar.open')) {
+                    this.leave();
+                    router.navigateTo('library');
+                }
             }
 
             if (
@@ -41,7 +45,33 @@ export const viewer = {
         });
     },
 
+    // The one way out of the viewer: stops media, empties the page, leaves
+    // fullscreen and brings the snow back. Called by Back, Escape and by the
+    // router whenever any other view is shown (sidebar link, browser Back).
+    leave() {
+        if (document.fullscreenElement && document.fullscreenElement === this.elements.container) {
+            document.exitFullscreen?.()?.catch?.(() => {});
+        }
+        this.clear();
+        if (window.snowSystem) window.snowSystem.resume();
+    },
+
+    onViewChange(viewId, router) {
+        if (viewId === 'resource') {
+            // Reached by Forward, a bookmark or a reload: there is no file to show.
+            if (!this.currentResource) {
+                router.navigateTo('library', false);
+                history.replaceState({ view: 'library' }, '', '/');
+            }
+            return;
+        }
+        if (this.currentResource) this.leave();
+    },
+
     clear() {
+        // Stop media and release the PDF viewer while they are still on the page:
+        // once the container is emptied there is nothing left for this to find.
+        this._cleanupCurrentViewer();
         if (this.elements.container) {
             this.elements.container.innerHTML = '';
         }
@@ -50,7 +80,6 @@ export const viewer = {
             this.elements.infoPanel = null;
         }
 
-        this._cleanupCurrentViewer();
         this.currentResource = null;
         this.imageGallery = [];
         this.currentImageIndex = -1;
@@ -90,7 +119,7 @@ export const viewer = {
         this.currentImageIndex = imageIndex;
         store.markRecent(resource);
 
-        if (window.snowSystem) window.snowSystem.resume();
+        if (window.snowSystem) window.snowSystem.pause();
 
         const container = this.elements.container;
         if (!container) return;
@@ -109,7 +138,7 @@ export const viewer = {
         } else if (resource.type === 'video') {
             this._renderVideo(resource, container);
         } else if (resource.type === 'pdf') {
-            if (window.snowSystem) window.snowSystem.pause();
+            // The PDF viewer is created below, once the view is visible.
         } else if (resource.type === 'image') {
             this._renderImage(resource, container);
         } else if (resource.type === 'text') {
@@ -119,6 +148,13 @@ export const viewer = {
         }
 
         const navigation = router.navigateTo('resource');
+        if (resource.type !== 'pdf') {
+            Promise.resolve(navigation).then(() => {
+                if (this.currentResource === resource) {
+                    this.elements.infoPanel?.querySelector('.file-info-name')?.focus({ preventScroll: true });
+                }
+            }).catch(() => {});
+        }
         if (resource.type === 'pdf') {
             navigation.then(() => {
                 if (this.currentResource === resource && router.currentView === 'resource') {
@@ -145,26 +181,32 @@ export const viewer = {
         const panel = document.createElement('div');
         panel.className = 'file-info-toolbar';
 
-        const size = resource.size ? common.formatBytes(resource.size) : 'Unknown';
-        const type = resource.type.toUpperCase();
         const addedDate = new Date(resource.added || resource.date || NaN);
-        const added = isNaN(addedDate.getTime()) ? 'Unknown' : addedDate.toLocaleDateString();
+        const details = [
+            resource.type.toUpperCase(),
+            resource.size ? common.formatBytes(resource.size) : '',
+            isNaN(addedDate.getTime()) ? '' : addedDate.toLocaleDateString()
+        ].filter(Boolean).join(' \u00b7 ');
 
         panel.innerHTML = `
             <div class="file-info-title">
-                <strong>${common.sanitizeText(resource.title)}</strong>
-                <span>${type} · ${size} · ${added}</span>
+                <h2 class="file-info-name" tabindex="-1">${common.sanitizeText(resource.title)}</h2>
+                <span>${details}</span>
             </div>
             <div class="info-actions">
-                <button class="btn-action" id="btn-pin-resource" title="Pin for offline use" aria-label="Pin file for offline use">
-                    <i class="ph ph-push-pin"></i><span>Pin</span>
+                <button class="btn-action" id="btn-pin-resource" type="button">
+                    <i class="ph ph-push-pin" aria-hidden="true"></i><span>Pin</span>
                 </button>
-                <button class="btn-action" id="btn-download-resource" title="Download" aria-label="Download file">
-                    <i class="ph ph-download-simple"></i><span>Download</span>
+                <button class="btn-action" id="btn-download-resource" type="button" title="Download" aria-label="Download file">
+                    <i class="ph ph-download-simple" aria-hidden="true"></i><span>Download</span>
                 </button>
-                <button class="btn-action" id="btn-share-resource" title="Share" aria-label="Share file">
-                    <i class="ph ph-share-network"></i><span>Share</span>
+                <button class="btn-action" id="btn-share-resource" type="button" title="Share link" aria-label="Share link">
+                    <i class="ph ph-link" aria-hidden="true"></i><span>Share link</span>
                 </button>
+                ${store.canAirshare(resource) ? `
+                <button class="btn-action" id="btn-airshare-resource" type="button" title="Send via Airshare" aria-label="Send via Airshare">
+                    <i class="ph ph-share-network" aria-hidden="true"></i><span>Airshare</span>
+                </button>` : ''}
             </div>
         `;
 
@@ -185,21 +227,24 @@ export const viewer = {
         });
 
         const pinButton = panel.querySelector('#btn-pin-resource');
-        const pinned = store.isPinned(resource.id);
-        pinButton.classList.toggle('active', pinned);
-        pinButton.querySelector('span').textContent = pinned ? 'Pinned' : 'Pin';
-        pinButton.setAttribute('aria-label', pinned ? 'Remove offline copy' : 'Pin file for offline use');
+        const showPinState = (isPinned) => {
+            const label = isPinned ? 'Remove offline copy' : 'Pin file for offline use';
+            pinButton.classList.toggle('active', isPinned);
+            pinButton.querySelector('span').textContent = isPinned ? 'Pinned' : 'Pin';
+            pinButton.title = label;
+            pinButton.setAttribute('aria-label', label);
+        };
+        showPinState(store.isPinned(resource.id));
         pinButton.addEventListener('click', async () => {
             pinButton.disabled = true;
             try {
                 const newState = await store.togglePin(resource.id, (percent) => {
                     pinButton.querySelector('span').textContent = `${percent}%`;
                 });
-                pinButton.classList.toggle('active', newState);
-                pinButton.querySelector('span').textContent = newState ? 'Pinned' : 'Pin';
-                pinButton.setAttribute('aria-label', newState ? 'Remove offline copy' : 'Pin file for offline use');
+                showPinState(newState);
                 common.showToast(newState ? 'File pinned for offline use' : 'Offline copy removed', 'success');
             } catch (error) {
+                showPinState(store.isPinned(resource.id));
                 common.showToast(error.message || 'Could not update offline copy', 'error');
             } finally {
                 pinButton.disabled = false;
@@ -210,19 +255,38 @@ export const viewer = {
         if (header) header.appendChild(panel);
         this.elements.infoPanel = panel;
 
-        const shareBtn = panel.querySelector('#btn-share-resource');
-        shareBtn.addEventListener('click', () => {
+        panel.querySelector('#btn-share-resource').addEventListener('click', async () => {
             const absoluteUrl = new URL(resource.url, location.href).href;
             if (navigator.share) {
-                navigator.share({
-                    title: resource.title,
-                    url: absoluteUrl
-                }).catch(() => {});
-            } else {
-                navigator.clipboard.writeText(absoluteUrl);
+                navigator.share({ title: resource.title, url: absoluteUrl }).catch(() => {});
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(absoluteUrl);
                 common.showToast('Link copied to clipboard', 'success');
+            } catch (error) {
+                common.showToast('Could not copy the link', 'error');
             }
         });
+
+        const airshareButton = panel.querySelector('#btn-airshare-resource');
+        if (airshareButton) {
+            airshareButton.addEventListener('click', async () => {
+                const label = airshareButton.querySelector('span');
+                airshareButton.disabled = true;
+                try {
+                    const file = await store.fetchResourceFile(resource, (percent) => {
+                        label.textContent = `${percent}%`;
+                    });
+                    window.dispatchEvent(new CustomEvent('airshare:send', { detail: { files: [file] } }));
+                } catch (error) {
+                    common.showToast(error.message || 'Could not read this file. Check your connection and try again.', 'error');
+                } finally {
+                    airshareButton.disabled = false;
+                    label.textContent = 'Airshare';
+                }
+            });
+        }
     },
 
     _showLoadingState(resource) {
@@ -235,10 +299,7 @@ export const viewer = {
         `;
         container.appendChild(loader);
 
-        setTimeout(() => {
-            const existingLoader = container.querySelector('.viewer-loading');
-            if (existingLoader) existingLoader.remove();
-        }, 5000);
+        setTimeout(() => loader.remove(), 5000);
     },
 
     async _renderText(resource, container) {
@@ -248,6 +309,7 @@ export const viewer = {
             const response = await fetch(resource.url);
             if (!response.ok) throw new Error('Failed to load text');
             const text = await response.text();
+            if (this.currentResource !== resource) return;
 
             const pre = document.createElement('pre');
             pre.style.padding = '2rem';
@@ -261,12 +323,15 @@ export const viewer = {
             container.innerHTML = '';
             container.appendChild(pre);
         } catch (e) {
+            if (this.currentResource !== resource) return;
             common.showToast('Could not load text file', 'error');
+            container.replaceChildren();
             this._renderGeneric(resource, container);
         }
     },
 
     _renderGeneric(resource, container) {
+        container.querySelector('.viewer-loading')?.remove();
         const wrapper = document.createElement('div');
         wrapper.style.display = 'flex';
         wrapper.style.flexDirection = 'column';
@@ -281,23 +346,55 @@ export const viewer = {
         if (resource.type === 'word') icon.className = 'ph ph-file-doc';
         if (resource.type === 'presentation') icon.className = 'ph ph-file-ppt';
         if (resource.type === 'spreadsheet') icon.className = 'ph ph-file-xls';
+        icon.setAttribute('aria-hidden', 'true');
         icon.style.fontSize = '8rem';
         icon.style.color = 'var(--primary)';
 
         const msg = document.createElement('p');
-        msg.textContent = 'This file type cannot be previewed.';
+        msg.textContent = 'No preview is available for this file type. Download it to open it in another app.';
         msg.style.color = 'var(--text-muted)';
 
         const btn = document.createElement('a');
         btn.href = resource.url;
         btn.download = resource.id || resource.title;
         btn.className = 'btn primary';
-        btn.innerHTML = '<i class="ph ph-download-simple"></i> Download File';
+        btn.innerHTML = '<i class="ph ph-download-simple" aria-hidden="true"></i> Download file';
 
         wrapper.appendChild(icon);
         wrapper.appendChild(msg);
         wrapper.appendChild(btn);
         container.appendChild(wrapper);
+    },
+
+    // Resumes where the person stopped. Saves at most every 5 seconds while
+    // playing, and when playback pauses (which includes leaving the viewer).
+    _rememberPosition(media, resource) {
+        const key = `techbros_position_${resource.id}`;
+        let lastSave = 0;
+        const save = () => {
+            if (!Number.isFinite(media.currentTime)) return;
+            try {
+                localStorage.setItem(key, String(media.currentTime));
+            } catch (error) {
+                // Storage full or blocked: playback still works, it just will not resume.
+            }
+            lastSave = Date.now();
+        };
+        media.addEventListener('loadedmetadata', () => {
+            let saved = 0;
+            try {
+                saved = Number(localStorage.getItem(key));
+            } catch (error) {
+                saved = 0;
+            }
+            if (saved > 0 && saved < media.duration - 5) media.currentTime = saved;
+        });
+        media.addEventListener('timeupdate', () => {
+            if (!media.paused && Date.now() - lastSave >= 5000) save();
+        });
+        media.addEventListener('pause', () => {
+            if (!media.ended && media.currentTime > 0) save();
+        });
     },
 
     _renderAudio(resource, container) {
@@ -313,7 +410,7 @@ export const viewer = {
             const img = document.createElement('img');
             img.src = resource.cover;
             img.className = 'player-cover-art';
-            img.alt = 'Cover';
+            img.alt = '';
             img.addEventListener('error', () => {
                 coverContainer.innerHTML = '';
                 coverContainer.appendChild(this._createAudioFallback());
@@ -341,16 +438,7 @@ export const viewer = {
         audio.autoplay = true;
         audio.src = resource.url;
         audio.controlsList = 'nodownload';
-        const positionKey = `techbros_position_${resource.id}`;
-        audio.addEventListener('loadedmetadata', () => {
-            const saved = Number(localStorage.getItem(positionKey));
-            if (saved > 0 && saved < audio.duration - 5) audio.currentTime = saved;
-        });
-        audio.addEventListener('timeupdate', () => {
-            if (!audio.paused && Number.isFinite(audio.currentTime)) {
-                localStorage.setItem(positionKey, String(audio.currentTime));
-            }
-        });
+        this._rememberPosition(audio, resource);
 
         const speedControl = document.createElement('div');
         speedControl.className = 'playback-speed-control';
@@ -390,34 +478,31 @@ export const viewer = {
         video.controls = true;
         video.autoplay = true;
         video.src = resource.url;
-        video.onerror = () => common.showToast('Error loading video', 'error');
-        const positionKey = `techbros_position_${resource.id}`;
-        video.addEventListener('loadedmetadata', () => {
-            const saved = Number(localStorage.getItem(positionKey));
-            if (saved > 0 && saved < video.duration - 5) video.currentTime = saved;
-        });
-        video.addEventListener('timeupdate', () => {
-            if (!video.paused && Number.isFinite(video.currentTime)) {
-                localStorage.setItem(positionKey, String(video.currentTime));
-            }
-        });
+        video.onerror = () => common.showToast('This video cannot be played in your browser. Download it to open it in a media player.', 'error');
+        this._rememberPosition(video, resource);
 
         wrapper.appendChild(video);
 
         const speedControl = document.createElement('div');
         speedControl.className = 'video-speed-control';
+        speedControl.setAttribute('role', 'group');
+        speedControl.setAttribute('aria-label', 'Playback speed');
         speedControl.innerHTML = `
-            <button class="speed-btn" data-speed="0.5">0.5x</button>
-            <button class="speed-btn active" data-speed="1">1x</button>
-            <button class="speed-btn" data-speed="1.5">1.5x</button>
-            <button class="speed-btn" data-speed="2">2x</button>
+            <button class="speed-btn" type="button" data-speed="0.5" aria-pressed="false">0.5x</button>
+            <button class="speed-btn active" type="button" data-speed="1" aria-pressed="true">1x</button>
+            <button class="speed-btn" type="button" data-speed="1.5" aria-pressed="false">1.5x</button>
+            <button class="speed-btn" type="button" data-speed="2" aria-pressed="false">2x</button>
         `;
 
         speedControl.querySelectorAll('.speed-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 video.playbackRate = parseFloat(btn.dataset.speed);
-                speedControl.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+                speedControl.querySelectorAll('.speed-btn').forEach(b => {
+                    b.classList.remove('active');
+                    b.setAttribute('aria-pressed', 'false');
+                });
                 btn.classList.add('active');
+                btn.setAttribute('aria-pressed', 'true');
             });
         });
 
@@ -450,7 +535,7 @@ export const viewer = {
             container.querySelector('.viewer-loading')?.remove();
             const errorState = document.createElement('div');
             errorState.className = 'error-state';
-            errorState.innerHTML = '<i class="ph ph-warning-circle"></i><p>Could not load the PDF viewer.</p>';
+            errorState.innerHTML = '<i class="ph ph-warning-circle" aria-hidden="true"></i><p>Could not load the PDF viewer.</p>';
             const externalUrl = security.sanitizeURL(resource.url);
             if (externalUrl) {
                 const link = document.createElement('a');
@@ -479,7 +564,7 @@ export const viewer = {
         img.draggable = false;
         img.onerror = () => {
             img.style.display = 'none';
-            common.showToast('Error loading image', 'error');
+            common.showToast('Could not load this image.', 'error');
         };
 
         let scale = 1;
@@ -585,33 +670,33 @@ export const viewer = {
         controls.innerHTML = `
             ${this.imageGallery.length > 1 ? `
                 <button class="btn-icon image-gallery-prev" type="button" aria-label="Previous photo" title="Previous photo" ${this.currentImageIndex === 0 ? 'disabled' : ''}>
-                    <i class="ph ph-caret-left"></i>
+                    <i class="ph ph-caret-left" aria-hidden="true"></i>
                 </button>
                 <span class="image-gallery-count" aria-live="polite">${this.currentImageIndex + 1} / ${this.imageGallery.length}</span>
                 <button class="btn-icon image-gallery-next" type="button" aria-label="Next photo" title="Next photo" ${this.currentImageIndex === this.imageGallery.length - 1 ? 'disabled' : ''}>
-                    <i class="ph ph-caret-right"></i>
+                    <i class="ph ph-caret-right" aria-hidden="true"></i>
                 </button>
                 <div class="control-divider"></div>
             ` : ''}
             <button class="btn-icon" id="zoom-out" title="Zoom Out" aria-label="Zoom out">
-                <i class="ph ph-minus"></i>
+                <i class="ph ph-minus" aria-hidden="true"></i>
             </button>
             <span id="zoom-label">100%</span>
             <button class="btn-icon" id="zoom-in" title="Zoom In" aria-label="Zoom in">
-                <i class="ph ph-plus"></i>
+                <i class="ph ph-plus" aria-hidden="true"></i>
             </button>
             <div class="control-divider"></div>
             <button class="btn-icon" id="rotate-left" title="Rotate Left" aria-label="Rotate left">
-                <i class="ph ph-arrow-counter-clockwise"></i>
+                <i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i>
             </button>
             <button class="btn-icon" id="rotate-right" title="Rotate Right" aria-label="Rotate right">
-                <i class="ph ph-arrow-clockwise"></i>
+                <i class="ph ph-arrow-clockwise" aria-hidden="true"></i>
             </button>
             <button class="btn-icon" id="reset-view" title="Reset View" aria-label="Reset image view">
-                <i class="ph ph-arrows-in"></i>
+                <i class="ph ph-arrows-in" aria-hidden="true"></i>
             </button>
             <button class="btn-icon" id="fullscreen-image" title="Fullscreen" aria-label="Toggle fullscreen">
-                <i class="ph ph-arrows-out"></i>
+                <i class="ph ph-arrows-out" aria-hidden="true"></i>
             </button>
         `;
 
@@ -650,7 +735,7 @@ export const viewer = {
 
         controls.querySelector('#fullscreen-image').addEventListener('click', () => {
             if (!document.fullscreenElement) {
-                wrapper.requestFullscreen?.();
+                container.requestFullscreen?.();
             } else {
                 document.exitFullscreen?.();
             }
@@ -670,7 +755,7 @@ export const viewer = {
     _createAudioFallback() {
         const div = document.createElement('div');
         div.className = 'audio-fallback';
-        div.innerHTML = '<i class="ph ph-music-note"></i>';
+        div.innerHTML = '<i class="ph ph-music-note" aria-hidden="true"></i>';
         return div;
     }
 };

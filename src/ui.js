@@ -47,6 +47,7 @@ class UIManager {
         library.init(router, viewer);
 
         router.init((viewId) => {
+            viewer.onViewChange(viewId, router);
             if (viewId === 'library') {
                 library.reset(router, viewer);
             } else if (viewId === 'p2p') {
