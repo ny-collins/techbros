@@ -38,6 +38,10 @@ export const common = {
         if (brandToggle) brandToggle.addEventListener('click', () => this.toggleSidebar());
         if (mobileMenuToggle) mobileMenuToggle.addEventListener('click', () => this.toggleSidebar());
         if (sidebarClose) sidebarClose.addEventListener('click', () => this.closeSidebar());
+        const sidebarRail = document.getElementById('sidebar-rail');
+        if (sidebarRail) sidebarRail.addEventListener('click', () => this.toggleSidebar());
+        window.addEventListener('resize', () => this._syncSidebarState());
+        this._syncSidebarState();
         if (this.elements.overlay) this.elements.overlay.addEventListener('click', () => this.closeSidebar());
 
         document.addEventListener('keydown', (e) => this._handleEscape(e));
@@ -132,6 +136,22 @@ export const common = {
         } else {
             this.elements.sidebar.classList.toggle('collapsed');
         }
+        this._syncSidebarState();
+    },
+
+    // Keeps what assistive technology and the edge's tooltip say in step with
+    // the sidebar: expanded or open means the labels are showing.
+    _syncSidebarState() {
+        const sidebar = this.elements.sidebar;
+        if (!sidebar) return;
+        const isMobile = window.innerWidth <= 768;
+        // Between 769 and 1024 px the stylesheet keeps the sidebar narrow whatever the class says.
+        const expanded = isMobile
+            ? sidebar.classList.contains('open')
+            : window.innerWidth > 1024 && !sidebar.classList.contains('collapsed');
+        document.getElementById('brand-toggle')?.setAttribute('aria-expanded', String(expanded));
+        const rail = document.getElementById('sidebar-rail');
+        if (rail) rail.title = expanded ? 'Collapse sidebar' : 'Expand sidebar';
     },
 
     // Esc closes the mobile drawer only. On desktop the sidebar is a preference
@@ -151,6 +171,7 @@ export const common = {
         } else {
             this.elements.sidebar.classList.add('collapsed');
         }
+        this._syncSidebarState();
     },
 
     showToast(message, type = 'info', duration = 3300) {
