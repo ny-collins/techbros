@@ -40,7 +40,11 @@ export const common = {
         if (sidebarClose) sidebarClose.addEventListener('click', () => this.closeSidebar());
         const sidebarRail = document.getElementById('sidebar-rail');
         if (sidebarRail) sidebarRail.addEventListener('click', () => this.toggleSidebar());
-        window.addEventListener('resize', () => this._syncSidebarState());
+        this._applySidebarBand();
+        window.addEventListener('resize', () => {
+            this._applySidebarBand();
+            this._syncSidebarState();
+        });
         this._syncSidebarState();
         if (this.elements.overlay) this.elements.overlay.addEventListener('click', () => this.closeSidebar());
 
@@ -127,31 +131,87 @@ export const common = {
     },
 
     toggleSidebar() {
-        if (!this.elements.sidebar) return;
-        const isMobile = window.innerWidth <= 768;
-        if (isMobile) {
-            this.elements.sidebar.classList.remove('collapsed');
-            this.elements.sidebar.classList.toggle('open');
-            if (this.elements.overlay) this.elements.overlay.classList.toggle('active');
+        const sidebar = this.elements.sidebar;
+        if (!sidebar) return;
+        if (window.innerWidth <= 768) {
+            sidebar.classList.remove('collapsed');
+            this._setDrawer(!sidebar.classList.contains('open'));
         } else {
-            this.elements.sidebar.classList.toggle('collapsed');
+            sidebar.classList.toggle('collapsed');
         }
         this._syncSidebarState();
     },
 
-    // Keeps what assistive technology and the edge's tooltip say in step with
-    // the sidebar: expanded or open means the labels are showing.
+    // Width bands: a phone gets a drawer, a tablet a sidebar that starts
+    // narrow, a desktop one that starts full. The same collapsed class drives
+    // both of the last two, so the toggle works at every width above a phone.
+    _sidebarBand() {
+        const width = window.innerWidth;
+        return width <= 768 ? 'mobile' : width <= 1024 ? 'tablet' : 'desktop';
+    },
+
+    // Runs at start-up and whenever the width crosses into another band, and
+    // only then, so a choice made inside a band survives resizing within it.
+    _applySidebarBand() {
+        const sidebar = this.elements.sidebar;
+        if (!sidebar) return;
+        const band = this._sidebarBand();
+        if (band === this._band) return;
+        const first = this._band === undefined;
+        this._band = band;
+
+        if (first) sidebar.style.transition = 'none';
+        if (band === 'mobile') {
+            sidebar.classList.remove('collapsed');
+        } else {
+            this._setDrawer(false);
+            sidebar.classList.toggle('collapsed', band === 'tablet');
+        }
+        if (first) {
+            void sidebar.offsetWidth;
+            sidebar.style.transition = '';
+        }
+    },
+
+    // The phone drawer. While it is open the page behind it is inert, focus
+    // moves into it, and closing it gives focus back to what opened it.
+    _setDrawer(open) {
+        const sidebar = this.elements.sidebar;
+        if (!sidebar) return;
+        sidebar.classList.toggle('open', open);
+        this.elements.overlay?.classList.toggle('active', open);
+        document.getElementById('main-content')?.toggleAttribute('inert', open);
+
+        if (open) {
+            this._drawerOpener = document.activeElement;
+            (sidebar.querySelector('.nav-link.active') || sidebar.querySelector('.nav-link'))?.focus();
+        } else if (sidebar.contains(document.activeElement)) {
+            const opener = this._drawerOpener?.isConnected
+                ? this._drawerOpener
+                : document.getElementById('mobile-menu-toggle');
+            opener?.focus();
+        }
+    },
+
+    // Keeps what assistive technology and the tooltips say in step with the
+    // sidebar. Collapsed links keep their text for screen readers (see the
+    // stylesheet) and get a tooltip for everyone else.
     _syncSidebarState() {
         const sidebar = this.elements.sidebar;
         if (!sidebar) return;
         const isMobile = window.innerWidth <= 768;
-        // Between 769 and 1024 px the stylesheet keeps the sidebar narrow whatever the class says.
-        const expanded = isMobile
-            ? sidebar.classList.contains('open')
-            : window.innerWidth > 1024 && !sidebar.classList.contains('collapsed');
+        const collapsed = !isMobile && sidebar.classList.contains('collapsed');
+        const expanded = isMobile ? sidebar.classList.contains('open') : !collapsed;
+
         document.getElementById('brand-toggle')?.setAttribute('aria-expanded', String(expanded));
+        document.getElementById('mobile-menu-toggle')?.setAttribute('aria-expanded', String(expanded));
         const rail = document.getElementById('sidebar-rail');
         if (rail) rail.title = expanded ? 'Collapse sidebar' : 'Expand sidebar';
+
+        sidebar.querySelectorAll('.nav-link').forEach((link) => {
+            if (collapsed) link.title = link.querySelector('span')?.textContent.trim() || '';
+            else link.removeAttribute('title');
+        });
     },
 
     // Esc closes the mobile drawer only. On desktop the sidebar is a preference
@@ -162,14 +222,13 @@ export const common = {
     },
 
     closeSidebar() {
-        if (!this.elements.sidebar) return;
-        const isMobile = window.innerWidth <= 768;
-        if (isMobile) {
-            this.elements.sidebar.classList.remove('collapsed');
-            this.elements.sidebar.classList.remove('open');
-            if (this.elements.overlay) this.elements.overlay.classList.remove('active');
+        const sidebar = this.elements.sidebar;
+        if (!sidebar) return;
+        if (window.innerWidth <= 768) {
+            sidebar.classList.remove('collapsed');
+            this._setDrawer(false);
         } else {
-            this.elements.sidebar.classList.add('collapsed');
+            sidebar.classList.add('collapsed');
         }
         this._syncSidebarState();
     },
