@@ -24,8 +24,10 @@ export const common = {
             themeToggle.addEventListener('click', () => {
                 const current = store.getSettings().theme;
                 const newTheme = current === 'dark' ? 'light' : 'dark';
-                store.updateSetting('theme', newTheme);
-                this.updateTheme(newTheme);
+                this._themeReveal(() => {
+                    store.updateSetting('theme', newTheme);
+                    this.updateTheme(newTheme);
+                }, themeToggle);
             });
         }
 
@@ -116,6 +118,47 @@ export const common = {
         if (this.elements.splashScreen) {
             this.elements.splashScreen.classList.add('hidden');
         }
+    },
+
+    // Applies a theme change as a circle that grows from the toggle until the new
+    // theme covers the page. The browser keeps a picture of the old page
+    // (::view-transition-old) and of the new one (::view-transition-new); the new
+    // one is revealed through a growing clip-path. Without the View Transitions
+    // API, or when the user asks for reduced motion, the change is immediate.
+    _themeReveal(apply, origin) {
+        const canAnimate = typeof document.startViewTransition === 'function'
+            && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!canAnimate) {
+            apply();
+            return;
+        }
+
+        const rect = origin?.getBoundingClientRect?.();
+        const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+        const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+        // Far enough to reach the corner of the page that is furthest from the toggle.
+        const radius = Math.hypot(
+            Math.max(x, window.innerWidth - x),
+            Math.max(y, window.innerHeight - y)
+        );
+
+        const root = document.documentElement;
+        const token = (this._themeRevealId = (this._themeRevealId || 0) + 1);
+        root.classList.add('theme-reveal');
+
+        const transition = document.startViewTransition(apply);
+        transition.ready
+            .then(() => root.animate(
+                { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+                { duration: 550, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' }
+            ))
+            .catch(() => {});
+        // A second toggle starts a new transition; only the latest one removes the class.
+        transition.finished
+            .catch(() => {})
+            .finally(() => {
+                if (token === this._themeRevealId) root.classList.remove('theme-reveal');
+            });
     },
 
     updateTheme(theme) {

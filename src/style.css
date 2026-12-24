@@ -3782,3 +3782,18 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 @media (max-width: 768px) {
     .library-sort { min-width: 0; }
 }
+
+/* Theme change: the new theme grows as a circle from the toggle (see
+   common._themeReveal). The default cross-fade is switched off so the two
+   snapshots are simply stacked; transitions inside the page are paused so the
+   snapshot of the new theme is taken in its final colours. */
+:root.theme-reveal::view-transition-old(root),
+:root.theme-reveal::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+:root.theme-reveal *,
+:root.theme-reveal *::before,
+:root.theme-reveal *::after {
+    transition: none !important;
+}
