@@ -24,7 +24,7 @@ describe('snow', () => {
 describe('layout rules', () => {
     test('reading pages use columns, not a 44rem cap', () => {
         expect(css).not.toMatch(/\.page-prose > \* \{ max-width: 44rem; \}/);
-        expect(css).toMatch(/\.page-prose \{ column-width: 30rem/);
+        expect(css).toMatch(/\.prose-columns \{ column-gap: 4rem/);
     });
     test('list pin and menu buttons drop the card-corner offsets', () => {
         expect(css).toMatch(/\.btn-pin,\n\.resource-grid\.list-view \.resource-menu-btn \{ top: auto; right: auto;/);

@@ -2802,10 +2802,10 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 }
 
 .pdf-canvas-wrapper {
-    flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center;
-    padding: 2rem; background: var(--bg-body);
+    flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: flex-start;
+    padding: 2rem; background: var(--bg-body); touch-action: pan-x pan-y;
 }
-.pdf-canvas-wrapper canvas { box-shadow: 0 10px 40px rgba(0,0,0,0.5); max-width: 100%; height: auto; }
+.pdf-canvas-wrapper canvas { box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
 .pdf-page {
     position: relative;
     display: flex;
@@ -3529,10 +3529,10 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 }
 
 /* Reading pages (Your data, About, Help): plain sections in one column, no boxes. */
-.page-prose { column-width: 30rem; column-count: 2; column-gap: 4rem; max-width: 78rem; }
-.page-prose > .header-text,
-.page-prose > .about-footer { column-span: all; }
-.page-prose .prose-section { break-inside: avoid; max-width: 46rem; }
+.page-prose { max-width: 78rem; }
+.prose-columns { column-gap: 4rem; }
+.prose-columns .prose-section { break-inside: avoid; max-width: 46rem; }
+@media (min-width: 80rem) { .prose-columns { column-count: 2; } }
 .page-prose > .header-text { margin-bottom: 2rem; }
 .prose-section { padding: 1.75rem 0; border-top: 1px solid var(--glass-border); }
 .prose-section h3 { margin: 0 0 0.6rem; font-size: 1.15rem; font-weight: 700; color: var(--text-main); }
@@ -3649,3 +3649,35 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
     .zoom-percentage { min-width: 44px; }
     .pdf-search input { width: 7rem; }
 }
+
+/* PDF pages centre with auto margins, which (unlike align-items: center) never push a zoomed page out of reach. */
+.pdf-page { margin-left: auto; margin-right: auto; }
+
+/* Airshare pairing: plain content on the page. */
+.airshare-session-name { padding: 0; border: 0; border-radius: 0; background: none; margin-top: 0.5rem; }
+.p2p-role-selection { grid-template-columns: 1fr; gap: 0; width: 100%; max-width: 36rem; margin: 0 auto; }
+.role-card {
+    display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; align-items: center;
+    text-align: left; padding: 1.1rem 0.5rem; border: 0; border-top: 1px solid var(--glass-border);
+    border-radius: 0; background: none;
+}
+.role-card:last-child { border-bottom: 1px solid var(--glass-border); }
+.role-card:hover, .role-card:focus-visible { transform: none; background: var(--glass-highlight); }
+.role-card .icon-wrapper { grid-row: 1 / span 2; width: 40px; height: 40px; margin: 0; border: 0; border-radius: 0; background: none; font-size: 1.9rem; }
+.role-card .role-card-title { margin: 0; font-size: 1.1rem; }
+.p2p-panel { max-width: 36rem; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.connection-guide { padding: 0; border: 0; border-radius: 0; background: none; }
+.guide-step i { font-size: 1.25rem; }
+.p2p-identity-card,
+.p2p-panel .p2p-identity-card,
+.p2p-panel .p2p-card { padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+.qr-display { padding: 0; border: 0; border-radius: 0; background: none; }
+.radar-container { width: 100%; height: auto; margin: 0; }
+.radar-scan { display: none; }
+.pin-wrapper { max-width: 100%; padding: 0.75rem 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.pin-wrapper .code {
+    max-width: 100%; font-size: clamp(1.35rem, 6.5vw, 2.25rem); letter-spacing: 0.12em;
+    text-shadow: none; overflow-wrap: anywhere; user-select: all;
+}
+.airshare-outbox { padding: 0.75rem 0; border: 0; border-bottom: 1px solid var(--glass-border); border-radius: 0; background: none; }
+.dashboard-footer { padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)); }
