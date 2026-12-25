@@ -265,22 +265,22 @@
                     </div>
 
                     <div id="transfer-feed" class="transfer-feed" role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages and file transfers">
-                        <div class="system-message">Connection established. You can now share files and chat.</div>
+                        <div class="system-message">Connected. Type a message, or add files with the + button or by dropping them here.</div>
                     </div>
 
                     <div class="dashboard-footer chat-footer">
                         <div class="chat-input-wrapper">
-                            <button id="btn-attach" class="btn-icon attachment-btn" title="Send File" aria-label="Attach a file">
+                            <button id="btn-attach" class="btn-icon attachment-btn" title="Add files" aria-label="Add files">
                                 <i class="ph ph-plus" aria-hidden="true"></i>
                             </button>
                             <div class="chat-input-container">
-                                <input type="text" id="chat-msg-input" placeholder="Type a message..." aria-label="Message" autocomplete="off">
+                                <input type="text" id="chat-msg-input" placeholder="Type a message..." aria-label="Message" autocomplete="off" maxlength="2000" enterkeyhint="send">
                             </div>
                             <button id="btn-send-chat" class="btn-icon send-btn" title="Send Message" aria-label="Send message">
                                 <i class="ph ph-paper-plane-right" aria-hidden="true"></i>
                             </button>
                         </div>
-                        <input type="file" id="file-upload" hidden>
+                        <input type="file" id="file-upload" multiple hidden>
                     </div>
                 </div>
 

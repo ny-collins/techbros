@@ -121,10 +121,7 @@ export const p2pUI = {
         });
 
         transferFeed.addEventListener('drop', (e) => {
-            const files = e.dataTransfer.files;
-            if (files.length > 0) {
-                this._handleFileUpload(files[0]);
-            }
+            this._handleFiles(e.dataTransfer?.files);
         }, false);
     },
 
@@ -152,8 +149,22 @@ export const p2pUI = {
         const dashboardShown = !dashboard.classList.contains('hidden');
         if (p2p._isConnected()) {
             if (!dashboardShown) this._showDashboard(p2p.remoteName);
-        } else if (dashboardShown && this.elements.statusText) {
-            this.elements.statusText.textContent = 'Disconnected';
+        } else if (dashboardShown) {
+            if (this.elements.statusText) this.elements.statusText.textContent = 'Disconnected';
+            this._setDashboardEnabled(false);
+        }
+    },
+
+    _setDashboardEnabled(enabled) {
+        const { chatInput, btnSendChat, btnAttach, btnDisconnect, dashboardView } = this.elements;
+        [chatInput, btnSendChat, btnAttach].forEach((control) => {
+            if (control) control.disabled = !enabled;
+        });
+        dashboardView?.classList.toggle('is-offline', !enabled);
+        if (btnDisconnect) {
+            const label = enabled ? 'Disconnect' : 'Leave this connection';
+            btnDisconnect.title = label;
+            btnDisconnect.setAttribute('aria-label', enabled ? 'Disconnect from peer' : label);
         }
     },
 
@@ -173,6 +184,7 @@ export const p2pUI = {
                 ? `You · ${p2p.deviceName}`
                 : '';
         }
+        this._setDashboardEnabled(true);
         if (this.elements.statusText) this.elements.statusText.textContent = 'Connected';
     },
 
@@ -360,7 +372,7 @@ export const p2pUI = {
             this.elements.btnConnect.textContent = 'Connect with code';
         }
 
-        this.elements.transferFeed.innerHTML = '<div class="system-message">Connection established. You can now share files.</div>';
+        this.elements.transferFeed.innerHTML = '<div class="system-message">Connected. Type a message, or add files with the + button or by dropping them here.</div>';
     },
 
     _renderLocalDeviceName() {
@@ -627,7 +639,9 @@ export const p2pUI = {
 
         if (this.elements.fileInput) {
             this.elements.fileInput.addEventListener('change', (e) => {
-                if (e.target.files.length) this._handleFileUpload(e.target.files[0]);
+                const files = [...(e.target.files || [])];
+                e.target.value = '';
+                this._handleFiles(files);
             });
         }
     },
@@ -638,22 +652,31 @@ export const p2pUI = {
 
         const sendMsg = () => {
             const text = chatInput.value.trim();
-            if (text) {
-                p2p.sendChat(text);
-                chatInput.value = '';
+            if (!text) return;
+            if (!p2p._isConnected()) {
+                common.showToast('Not connected. Your message was not sent.', 'warning');
+                return;
             }
+            p2p.sendChat(text);
+            chatInput.value = '';
         };
 
         btnSendChat.addEventListener('click', sendMsg);
         chatInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') sendMsg();
+            if (e.key === 'Enter' && !e.isComposing) sendMsg();
         });
     },
 
-    _handleFileUpload(file) {
-
-        if (!file) return;
-        p2p.sendFile(file);
+    // Files go out one at a time through the same queue as "Send via Airshare";
+    // the other device approves each one.
+    _handleFiles(fileList) {
+        const files = [...(fileList || [])];
+        if (!files.length) return;
+        if (!p2p._isConnected()) {
+            common.showToast('Not connected. Reconnect, then add the files again.', 'warning');
+            return;
+        }
+        this.queueOutgoing(files);
     },
 
     _bindP2PEvents() {
@@ -737,6 +760,7 @@ export const p2pUI = {
                 if (this.elements.dashboardView.classList.contains('hidden')) return;
 
                 if (this.elements.statusText) this.elements.statusText.textContent = 'Disconnected';
+                this._setDashboardEnabled(false);
                 common.showToast('Connection lost', 'warning');
 
                 [...this.activeTransfers].forEach(id => this._failBubble(id, 'Connection lost'));
@@ -821,6 +845,8 @@ export const p2pUI = {
             rejectButton.type = 'button';
             rejectButton.className = 'btn secondary small';
             rejectButton.textContent = 'Decline';
+            acceptButton.setAttribute('aria-label', `Accept ${data.name}`);
+            rejectButton.setAttribute('aria-label', `Decline ${data.name}`);
 
             acceptButton.addEventListener('click', () => {
                 acceptButton.disabled = true;
@@ -846,7 +872,7 @@ export const p2pUI = {
             status.textContent = detail.expired
                 ? 'Request expired without approval'
                 : (detail.reason || 'Transfer declined');
-            status.style.color = 'var(--text-secondary)';
+            status.style.color = 'var(--text-muted)';
         }
         this._hideCancel(bubble);
         const actionArea = bubble.querySelector('.action-area');
@@ -869,17 +895,17 @@ export const p2pUI = {
 
             bubble.innerHTML = `
                 <div class="bubble-content">
-                    <div class="bubble-icon"><i class="ph ph-${fileIcon}"></i></div>
+                    <div class="bubble-icon"><i class="ph ph-${fileIcon}" aria-hidden="true"></i></div>
                     <div class="bubble-info">
-                        <h4>${security.sanitizeText(name)}</h4>
+                        <span class="bubble-name">${security.sanitizeText(name)}</span>
                         <span class="status pulse">Starting...</span>
                         <span class="file-size" style="display: none;"></span>
                     </div>
-                    <button class="btn-cancel-transfer" title="Cancel transfer" style="display: none;">
-                        <i class="ph ph-x"></i>
+                    <button type="button" class="btn-cancel-transfer" title="Cancel transfer" style="display: none;">
+                        <i class="ph ph-x" aria-hidden="true"></i>
                     </button>
                 </div>
-                <div class="progress-track">
+                <div class="progress-track" role="progressbar" aria-label="Transfer progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                     <div class="progress-fill" style="width: 0%"></div>
                 </div>
                 <div class="action-area" style="margin-top: 8px; display: none;"></div>
@@ -888,6 +914,7 @@ export const p2pUI = {
             this.elements.transferFeed.scrollTop = this.elements.transferFeed.scrollHeight;
 
             const cancelBtn = bubble.querySelector('.btn-cancel-transfer');
+            cancelBtn?.setAttribute('aria-label', `Cancel transfer of ${name}`);
             if (cancelBtn && isOutgoing) {
                 cancelBtn.style.display = 'flex';
                 cancelBtn.addEventListener('click', () => {
@@ -934,6 +961,7 @@ export const p2pUI = {
             status.textContent = `${Math.round(data.progress)}%`;
         }
         if (fill) fill.style.width = `${data.progress}%`;
+        bubble.querySelector('.progress-track')?.setAttribute('aria-valuenow', String(Math.round(data.progress)));
 
         const now = Date.now();
         const previousProgress = Number(bubble.dataset.progress || 0);
@@ -1011,6 +1039,7 @@ export const p2pUI = {
         const actionArea = bubble.querySelector('.action-area');
 
         if (fill) fill.style.width = '100%';
+        bubble.querySelector('.progress-track')?.setAttribute('aria-valuenow', '100');
         if (status) {
             status.classList.remove('pulse');
             const base = isOutgoing ? 'Sent' : 'Received';
@@ -1030,7 +1059,7 @@ export const p2pUI = {
                 openLink.target = '_blank';
                 openLink.rel = 'noopener';
                 openLink.className = 'btn secondary small full-width';
-                openLink.textContent = 'Open Now';
+                openLink.textContent = 'Open';
                 openLink.style.marginBottom = '8px';
                 actionArea.appendChild(openLink);
             }
@@ -1038,8 +1067,16 @@ export const p2pUI = {
             link.href = url;
             link.download = data.name;
             link.className = 'btn primary small full-width';
-            link.textContent = 'Save File';
+            link.textContent = 'Save file';
             actionArea.appendChild(link);
+            // The first link is released after a minute; a click always gets a fresh one.
+            actionArea.querySelectorAll('a').forEach((anchor) => {
+                anchor.addEventListener('click', () => {
+                    const fresh = URL.createObjectURL(data.blob);
+                    anchor.href = fresh;
+                    setTimeout(() => URL.revokeObjectURL(fresh), 60000);
+                });
+            });
             setTimeout(() => URL.revokeObjectURL(url), 60000);
         }
     }
