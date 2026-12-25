@@ -3,7 +3,7 @@ export class SnowSystem {
     this.canvas = null;
     this.ctx = null;
     this.flakes = [];
-    this.flakeCount = 24;
+    this.flakeCount = 40;
     this.animationFrameId = null;
     this.width = 0;
     this.height = 0;
@@ -23,7 +23,7 @@ export class SnowSystem {
     this.canvas.style.width = '100%';
     this.canvas.style.height = '100%';
     this.canvas.style.pointerEvents = 'none';
-    this.canvas.style.zIndex = '0';
+    this.canvas.style.zIndex = '5';
 
     document.body.appendChild(this.canvas);
     this.boundResize = this.resize.bind(this);
@@ -71,7 +71,7 @@ export class SnowSystem {
     this.height = window.innerHeight;
     this.canvas.width = this.width;
     this.canvas.height = this.height;
-    const flakeCount = this.width < 768 ? 12 : 24;
+    const flakeCount = this.width < 768 ? 22 : 40;
     if (flakeCount !== this.flakeCount) {
       this.flakeCount = flakeCount;
       if (this.flakes.length) this.createFlakes();
@@ -87,7 +87,7 @@ export class SnowSystem {
         opacity: Math.random(),
         speedX: Math.random() * 1 - 0.5,
         speedY: Math.random() * 1.2 + 0.4,
-        radius: Math.random() * 1.4 + 0.6
+        radius: Math.random() * 1.8 + 1.2
       });
     }
   }
@@ -121,7 +121,9 @@ export class SnowSystem {
   draw() {
     this.ctx.clearRect(0, 0, this.width, this.height);
 
-    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    // White flakes vanish on the light theme, so that theme gets a cool blue.
+    const light = document.documentElement.getAttribute('data-theme') === 'light';
+    this.ctx.fillStyle = light ? 'rgba(70, 110, 170, 0.5)' : 'rgba(255, 255, 255, 0.65)';
     this.ctx.beginPath();
 
     for (let i = 0; i < this.flakeCount; i++) {

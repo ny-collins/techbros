@@ -3529,7 +3529,10 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 }
 
 /* Reading pages (Your data, About, Help): plain sections in one column, no boxes. */
-.page-prose > * { max-width: 44rem; }
+.page-prose { column-width: 30rem; column-count: 2; column-gap: 4rem; max-width: 78rem; }
+.page-prose > .header-text,
+.page-prose > .about-footer { column-span: all; }
+.page-prose .prose-section { break-inside: avoid; max-width: 46rem; }
 .page-prose > .header-text { margin-bottom: 2rem; }
 .prose-section { padding: 1.75rem 0; border-top: 1px solid var(--glass-border); }
 .prose-section h3 { margin: 0 0 0.6rem; font-size: 1.15rem; font-weight: 700; color: var(--text-main); }
@@ -3561,3 +3564,88 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
 .p2p-dashboard.is-offline .connection-status { color: var(--danger); }
 .p2p-dashboard.is-offline .status-dot { background: var(--danger); box-shadow: none; animation: none; }
 .p2p-dashboard.is-offline .chat-footer { opacity: 0.6; }
+
+/* Library list: one column definition per width band, shared by the heading row
+   and every file row, so Size, Pin and the menu line up. */
+.resource-grid.list-view .btn-pin,
+.resource-grid.list-view .resource-menu-btn { top: auto; right: auto; align-self: center; justify-self: center; }
+.resource-grid.list-view .resource-open-title { padding: 0; line-height: 1.4; }
+@media (max-width: 1024px) and (min-width: 769px) {
+    .resource-grid.list-view .resource-list-header,
+    .resource-grid.list-view .resource-card {
+        grid-template-columns: 30px 36px minmax(0, 1fr) minmax(90px, 0.5fr) minmax(70px, 0.4fr) 36px 36px;
+    }
+    .resource-grid.list-view .resource-list-header > span:nth-child(4) { display: none; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(5) { grid-column: 4; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(6) { grid-column: 5; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(7) { grid-column: 6; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(8) { grid-column: 7; }
+}
+@media (max-width: 768px) {
+    .resource-grid.list-view .resource-list-header,
+    .resource-grid.list-view .resource-card {
+        grid-template-columns: 24px 30px minmax(0, 1fr) minmax(64px, auto) 36px 36px;
+    }
+    .resource-grid.list-view .resource-list-header > span:nth-child(4),
+    .resource-grid.list-view .resource-list-header > span:nth-child(5) { display: none; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(6) { grid-column: 4; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(7) { display: block; grid-column: 5; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(8) { display: block; grid-column: 6; }
+}
+@media (max-width: 420px) {
+    .resource-grid.list-view .resource-list-header,
+    .resource-grid.list-view .resource-card {
+        grid-template-columns: 24px 30px minmax(0, 1fr) 36px 36px;
+    }
+    .resource-grid.list-view .resource-list-header > span:nth-child(6) { display: none; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(7) { grid-column: 4; }
+    .resource-grid.list-view .resource-list-header > span:nth-child(8) { grid-column: 5; }
+}
+
+/* Phone: Pinned and Recently opened become plain rows, not 260 px cards in a sideways scroller. */
+@media (max-width: 768px) {
+    .pinned-scroll-container {
+        flex-direction: column; gap: 0; overflow: visible; scroll-snap-type: none;
+        padding: 0; margin: 0;
+    }
+    .pinned-scroll-container::before,
+    .pinned-scroll-container::after { display: none; }
+    .pinned-scroll-container .resource-card {
+        min-width: 0; max-width: none; width: 100%; min-height: 0;
+        display: grid; grid-template-columns: 32px minmax(0, 1fr) 36px 36px;
+        align-items: center; gap: 12px; padding: 0.6rem 0.25rem; overflow: visible;
+        border: 0; border-bottom: 1px solid var(--glass-border); border-radius: 0;
+        background: transparent; box-shadow: none;
+    }
+    .pinned-scroll-container .resource-card::before { display: none; }
+    .pinned-scroll-container .resource-select { display: none; }
+    .pinned-scroll-container .card-icon { grid-column: 1; grid-row: 1; width: 32px; height: 32px; margin: 0; font-size: 1.1rem; }
+    .pinned-scroll-container .card-content { grid-column: 2; grid-row: 1; min-width: 0; }
+    .pinned-scroll-container .card-content h3 {
+        display: block; margin: 0; overflow: hidden; font-size: 0.9rem;
+        text-overflow: ellipsis; white-space: nowrap;
+    }
+    .pinned-scroll-container .resource-open-title {
+        display: block; max-width: 100%; overflow: hidden; padding: 0;
+        text-overflow: ellipsis; white-space: nowrap; -webkit-line-clamp: unset; line-clamp: unset;
+    }
+    .pinned-scroll-container .card-content .meta { display: flex; gap: 0.5rem; overflow: hidden; white-space: nowrap; font-size: 0.75rem; }
+    .pinned-scroll-container .card-content .meta i,
+    .pinned-scroll-container .resource-meta-date { display: none; }
+    .pinned-scroll-container .btn-pin { position: static; grid-column: 3; grid-row: 1; top: auto; right: auto; margin: 0 auto; }
+    .pinned-scroll-container .resource-menu-wrap { position: static; grid-column: 4; grid-row: 1; }
+    .pinned-scroll-container .resource-card-actions { display: none; }
+}
+
+/* Phone file viewer: Back always stays, and the PDF controls fit one scrollable row. */
+#btn-back-library { flex-shrink: 0; }
+@media (max-width: 768px) {
+    #btn-back-library { padding: 8px 12px; }
+    .pdf-toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 0.25rem; padding: 0.35rem 0.5rem; scrollbar-width: none; }
+    .pdf-toolbar::-webkit-scrollbar { display: none; }
+    .pdf-controls, .pdf-zoom, .pdf-search, #pdf_outline { flex: 0 0 auto; gap: 0.25rem; min-width: 0; }
+    .pdf-actions { display: none; }
+    .page-input-group input { width: 48px; padding: 0.35rem; }
+    .zoom-percentage { min-width: 44px; }
+    .pdf-search input { width: 7rem; }
+}

@@ -18,7 +18,7 @@ export const viewer = {
         if (this.elements.backButton) {
             this.elements.backButton.addEventListener('click', () => {
                 this.leave();
-                router.navigateTo('library');
+                this._goBack(router);
             });
         }
 
@@ -30,7 +30,7 @@ export const viewer = {
                     field.blur();
                 } else if (!event.target?.closest?.('[role="dialog"], [role="alertdialog"]') && !document.querySelector('.sidebar.open')) {
                     this.leave();
-                    router.navigateTo('library');
+                    this._goBack(router);
                 }
             }
 
@@ -287,6 +287,16 @@ export const viewer = {
                 }
             });
         }
+    },
+
+    // Back goes to the history entry the file was opened from (a category list,
+    // say) instead of always landing on the library home.
+    _goBack(router) {
+        if (history.state?.view === 'resource') {
+            history.back();
+            return;
+        }
+        router.navigateTo('library');
     },
 
     _showLoadingState(resource) {

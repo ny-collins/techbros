@@ -63,7 +63,11 @@ export const library = {
         if (this.elements.searchInput) {
             this.elements.searchInput.value = '';
         }
-        this.renderHome();
+        // Coming back from a file lands on the entry that was current when it
+        // was opened, which carries the category; any other entry is the home.
+        const folder = history.state?.folder;
+        if (folder) this.renderFolder(folder, { push: false });
+        else this.renderHome();
     },
 
     _bindSortControl() {
