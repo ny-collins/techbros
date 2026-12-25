@@ -8,6 +8,7 @@ export class SnowSystem {
     this.width = 0;
     this.height = 0;
     this.mouse = { x: -1000, y: -1000 };
+    this.enabled = true;
   }
 
   init() {
@@ -58,8 +59,14 @@ export class SnowSystem {
     }
   }
 
+  setEnabled(on) {
+    this.enabled = Boolean(on);
+    if (this.enabled) this.resume();
+    else this.pause();
+  }
+
   resume() {
-    if (!this.canvas) return;
+    if (!this.canvas || !this.enabled) return;
     this.canvas.style.display = 'block';
     if (!this.animationFrameId) {
         this.loop();

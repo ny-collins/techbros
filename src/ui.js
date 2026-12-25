@@ -48,6 +48,14 @@ class UIManager {
 
         router.init((viewId) => {
             viewer.onViewChange(viewId, router);
+            // After a click or key press on a link (not on first load or Back), land on the page heading.
+            if (viewId !== 'library' && viewId !== 'resource' && document.activeElement && document.activeElement !== document.body) {
+                const heading = document.querySelector(`#${viewId}-view h2`);
+                if (heading) {
+                    heading.setAttribute('tabindex', '-1');
+                    heading.focus({ preventScroll: true });
+                }
+            }
             if (viewId === 'library') {
                 library.reset(router, viewer);
             } else if (viewId === 'p2p') {

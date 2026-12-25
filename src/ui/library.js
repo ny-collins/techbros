@@ -392,19 +392,25 @@ export const library = {
         this.elements.list.innerHTML = '';
         this.elements.list.className = '';
 
+        // The home page previews a few files so the categories stay in reach;
+        // "See all" opens the full list as its own page.
+        const homeLimit = window.matchMedia?.('(max-width: 768px)').matches ? 3 : 8;
         const pinnedResources = store.getPinnedResources();
         const pinnedWrapper = document.createElement('section');
         pinnedWrapper.className = 'dashboard-section';
         pinnedWrapper.innerHTML = `
             <div class="section-header">
                 <h2>Pinned Files</h2>
+                ${pinnedResources.length > homeLimit ? `<button class="btn text-btn" type="button" data-action="see-all-pinned">See all ${pinnedResources.length}</button>` : ''}
             </div>
         `;
+        pinnedWrapper.querySelector('[data-action="see-all-pinned"]')
+            ?.addEventListener('click', () => this.renderFolder('pinned'));
 
         if (pinnedResources.length > 0) {
             const scrollContainer = document.createElement('div');
             scrollContainer.className = 'pinned-scroll-container';
-            pinnedResources.forEach(res => {
+            pinnedResources.slice(0, homeLimit).forEach(res => {
                 scrollContainer.appendChild(this._createResourceCard(res));
             });
             pinnedWrapper.appendChild(scrollContainer);
@@ -427,18 +433,23 @@ export const library = {
             recentWrapper.innerHTML = `
                 <div class="section-header">
                     <h2>Recently Opened</h2>
-                    <button class="btn text-btn" type="button" data-action="clear-recent" aria-label="Clear recently opened history">
-                        <i class="ph ph-trash"></i> Clear
-                    </button>
+                    <div class="section-header-actions">
+                        ${recentResources.length > homeLimit ? `<button class="btn text-btn" type="button" data-action="see-all-recent">See all ${recentResources.length}</button>` : ''}
+                        <button class="btn text-btn" type="button" data-action="clear-recent" aria-label="Clear recently opened history">
+                            <i class="ph ph-trash"></i> Clear
+                        </button>
+                    </div>
                 </div>
             `;
+            recentWrapper.querySelector('[data-action="see-all-recent"]')
+                ?.addEventListener('click', () => this.renderFolder('recent'));
             recentWrapper.querySelector('[data-action="clear-recent"]').addEventListener('click', () => {
                 store.clearRecent();
                 this.renderHome();
             });
             const recentScroll = document.createElement('div');
             recentScroll.className = 'pinned-scroll-container';
-            recentResources.slice(0, 8).forEach(resource => {
+            recentResources.slice(0, homeLimit).forEach(resource => {
                 recentScroll.appendChild(this._createResourceCard(resource));
             });
             recentWrapper.appendChild(recentScroll);
@@ -552,11 +563,16 @@ export const library = {
         this._toggleViewControls(true);
 
         const allResources = store.getResources();
-        const filtered = this._sortResources(
-            folderId === 'all'
-                ? allResources
-                : allResources.filter(resource => this._categoryOfResource(resource) === folderId)
-        );
+        let filtered;
+        if (folderId === 'pinned') filtered = this._sortResources(store.getPinnedResources());
+        else if (folderId === 'recent') filtered = [...store.getRecentResources()];
+        else {
+            filtered = this._sortResources(
+                folderId === 'all'
+                    ? allResources
+                    : allResources.filter(resource => this._categoryOfResource(resource) === folderId)
+            );
+        }
 
         this._renderBreadcrumbs(folderId);
         this.renderList(filtered);
@@ -604,6 +620,8 @@ export const library = {
 
         const labels = {
             all: 'All Files',
+            pinned: 'Pinned Files',
+            recent: 'Recently Opened',
             video: 'Videos',
             audio: 'Audio',
             pdf: 'PDFs',
@@ -690,6 +708,8 @@ export const library = {
 
                 if (this.currentFolder === null) {
                     this.renderHome();
+                } else if (this.currentFolder === 'pinned') {
+                    this.renderFolder('pinned', { push: false });
                 }
             } catch (err) {
                 common.showToast('Failed to pin file. Check connection.', 'error');

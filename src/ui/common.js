@@ -181,6 +181,9 @@ export const common = {
             this._setDrawer(!sidebar.classList.contains('open'));
         } else {
             sidebar.classList.toggle('collapsed');
+            try {
+                localStorage.setItem(`techbros_sidebar_${this._sidebarBand()}`, sidebar.classList.contains('collapsed') ? 'collapsed' : 'expanded');
+            } catch { /* storage unavailable: the choice lasts for this visit */ }
         }
         this._syncSidebarState();
     },
@@ -208,7 +211,9 @@ export const common = {
             sidebar.classList.remove('collapsed');
         } else {
             this._setDrawer(false);
-            sidebar.classList.toggle('collapsed', band === 'tablet');
+            let saved = null;
+            try { saved = localStorage.getItem(`techbros_sidebar_${band}`); } catch { /* ignore */ }
+            sidebar.classList.toggle('collapsed', saved === 'collapsed' || saved === 'expanded' ? saved === 'collapsed' : band === 'tablet');
         }
         if (first) {
             void sidebar.offsetWidth;

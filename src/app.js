@@ -101,6 +101,29 @@ const bootApp = async () => {
             const snow = new SnowSystem();
             snow.init();
             window.snowSystem = snow;
+            const actions = document.querySelector('.top-bar .actions');
+            if (snow.canvas && actions) {
+                let off = false;
+                try { off = localStorage.getItem('techbros_snow') === 'off'; } catch { /* ignore */ }
+                const toggle = document.createElement('button');
+                toggle.id = 'snow-toggle';
+                toggle.type = 'button';
+                toggle.className = 'btn-icon';
+                toggle.setAttribute('aria-label', 'Snow');
+                toggle.innerHTML = '<i class="ph ph-snowflake" aria-hidden="true"></i>';
+                const show = (on) => {
+                    toggle.setAttribute('aria-pressed', String(on));
+                    toggle.title = on ? 'Turn snow off' : 'Turn snow on';
+                    snow.setEnabled(on);
+                };
+                toggle.addEventListener('click', () => {
+                    const on = toggle.getAttribute('aria-pressed') !== 'true';
+                    try { localStorage.setItem('techbros_snow', on ? 'on' : 'off'); } catch { /* ignore */ }
+                    show(on);
+                });
+                actions.prepend(toggle);
+                show(!off);
+            }
         }
     } catch (error) {
         console.error('[App] Snow system initialization failed:', error);
