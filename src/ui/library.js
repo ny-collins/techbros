@@ -55,6 +55,7 @@ export const library = {
         this._bindUpload();
         this._bindSortControl();
         this._bindSelectionActions();
+        this._bindRowStops();
 
         this.renderHome();
     },
@@ -645,6 +646,46 @@ export const library = {
         this.elements.filterContainer.appendChild(nav);
     },
 
+    // One Tab stop for the whole list. The row that holds it shows its own
+    // controls (select, pin, menu) to Tab, so a keyboard user does not have to
+    // cross several stops per file to get past the list. Arrow keys still move
+    // between rows (see _enableKeyboardNavigation).
+    _bindRowStops() {
+        const list = this.elements.list;
+        if (!list || list._rowStops) return;
+        list._rowStops = true;
+        const controls = (card) => card.querySelectorAll('button, input');
+
+        list.addEventListener('focusin', (event) => {
+            const card = event.target.closest?.('.resource-card');
+            if (!card) return;
+            if (this._stopCard !== card) {
+                if (this._stopCard?.isConnected) {
+                    this._stopCard.tabIndex = -1;
+                    controls(this._stopCard).forEach(el => { el.tabIndex = -1; });
+                }
+                this._stopCard = card;
+                card.tabIndex = 0;
+            }
+            controls(card).forEach(el => { el.tabIndex = 0; });
+        });
+        list.addEventListener('focusout', (event) => {
+            const card = event.target.closest?.('.resource-card');
+            if (card && !card.contains(event.relatedTarget)) controls(card).forEach(el => { el.tabIndex = -1; });
+        });
+
+        const ensureStop = () => {
+            if (this._stopCard?.isConnected && list.contains(this._stopCard)) return;
+            this._stopCard = null;
+            const first = list.querySelector('.resource-card');
+            if (first) {
+                first.tabIndex = 0;
+                this._stopCard = first;
+            }
+        };
+        new MutationObserver(ensureStop).observe(list, { childList: true, subtree: true });
+    },
+
     _createResourceCard(data) {
         const div = document.createElement('div');
         div.className = 'resource-card';
@@ -897,6 +938,7 @@ export const library = {
         div.appendChild(iconDiv);
         div.appendChild(contentDiv);
 
+        div.querySelectorAll('button, input').forEach(el => { el.tabIndex = -1; });
         return div;
     },
 

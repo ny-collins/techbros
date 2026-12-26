@@ -43,8 +43,26 @@ class UIManager {
         this._setupGlobalErrorHandler();
 
         common.init();
+        // The skip link is an in-page jump, not a route: the router would read
+        // "#main-content" as a view name and hide every view.
+        document.querySelector('.skip-link')?.addEventListener('click', (event) => {
+            event.preventDefault();
+            const main = document.getElementById('main-content');
+            if (!main) return;
+            main.setAttribute('tabindex', '-1');
+            main.focus({ preventScroll: true });
+        });
         viewer.init(router);
         library.init(router, viewer);
+
+        // An address like #file/<id> is a file: start from the library, so Back
+        // returns there, and open the file once the router is running.
+        let deepLinkFile = null;
+        const deepLink = /^#file\/(.+)$/.exec(window.location.hash);
+        if (deepLink) {
+            try { deepLinkFile = decodeURIComponent(deepLink[1]); } catch { deepLinkFile = null; }
+            history.replaceState({ view: 'library' }, '', '#library');
+        }
 
         router.init((viewId) => {
             viewer.onViewChange(viewId, router);
@@ -64,6 +82,12 @@ class UIManager {
                 common.updateStorageInfo();
             }
         });
+
+        if (deepLinkFile) {
+            const file = store.getResources().find(item => item.id === deepLinkFile) || store.state.pinnedMeta?.[deepLinkFile];
+            if (file) library._openResource(file);
+            else common.showToast('That file is no longer in the library.', 'info');
+        }
 
         router.setGuard((currentView, nextView) => {
             if (currentView === 'p2p' && p2pUI && p2pUI.hasActiveTransfers()) {

@@ -34,6 +34,7 @@ beforeEach(() => {
     viewer.elements.infoPanel = null;
     store.state = { resources: [], pinned: [], settings: {} };
     router.navigateTo.mockClear();
+    history.replaceState(null, '');
     jest.spyOn(store, 'markRecent').mockImplementation(() => {});
     jest.spyOn(common, 'showToast').mockImplementation(() => {});
     jest.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
@@ -104,6 +105,17 @@ describe('the Escape key', () => {
         escape();
         expect(viewer.currentResource).toBeNull();
         expect(router.navigateTo).toHaveBeenCalledWith('library');
+    });
+
+    test('goes back to the page the file was opened from when history has it', () => {
+        viewer.open(audio, router);
+        history.replaceState({ view: 'resource', fileId: audio.id }, '');
+        const back = jest.spyOn(history, 'back').mockImplementation(() => {});
+        router.navigateTo.mockClear();
+        escape();
+        expect(back).toHaveBeenCalled();
+        expect(router.navigateTo).not.toHaveBeenCalled();
+        back.mockRestore();
     });
 
     test('does nothing when something else already handled it', () => {

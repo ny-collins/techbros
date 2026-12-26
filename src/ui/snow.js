@@ -9,6 +9,7 @@ export class SnowSystem {
     this.height = 0;
     this.mouse = { x: -1000, y: -1000 };
     this.enabled = true;
+    this.lastFrame = 0;
   }
 
   init() {
@@ -57,6 +58,7 @@ export class SnowSystem {
         cancelAnimationFrame(this.animationFrameId);
         this.animationFrameId = null;
     }
+    this.lastFrame = 0;
   }
 
   setEnabled(on) {
@@ -92,28 +94,30 @@ export class SnowSystem {
         x: Math.random() * this.width,
         y: Math.random() * this.height,
         opacity: Math.random(),
-        speedX: Math.random() * 1 - 0.5,
-        speedY: Math.random() * 1.2 + 0.4,
+        speedX: (Math.random() - 0.5) * 30,
+        speedY: Math.random() * 90 + 60,
         radius: Math.random() * 1.8 + 1.2
       });
     }
   }
 
-  update() {
+  // dt is the time since the last frame in seconds, so speed is the same at 60 and 120 Hz.
+  update(dt = 1 / 60) {
+    const interactionRadius = 130;
     for (let i = 0; i < this.flakeCount; i++) {
-      let flake = this.flakes[i];
-      flake.y += flake.speedY;
-      flake.x += Math.sin(flake.y * 0.01) * 0.5 + flake.speedX;
+      const flake = this.flakes[i];
+      flake.y += flake.speedY * dt;
+      flake.x += (Math.sin(flake.y * 0.01) * 30 + flake.speedX) * dt;
       const dx = flake.x - this.mouse.x;
       const dy = flake.y - this.mouse.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const interactionRadius = 250;
+      const dist = Math.hypot(dx, dy);
 
-      if (dist < interactionRadius) {
+      if (dist < interactionRadius && dist > 0) {
+          // A light nudge that fades fast with distance, not a shove.
           const force = (interactionRadius - dist) / interactionRadius;
-          const angle = Math.atan2(dy, dx);
-          flake.x += Math.cos(angle) * force * 15;
-          flake.y += Math.sin(angle) * force * 15;
+          const push = force * force * 120 * dt;
+          flake.x += (dx / dist) * push;
+          flake.y += (dy / dist) * push;
       }
 
       if (flake.y > this.height) {
@@ -142,10 +146,13 @@ export class SnowSystem {
     this.ctx.fill();
   }
 
-  loop() {
-    this.update();
+  loop(now) {
+    const time = now ?? performance.now();
+    const dt = this.lastFrame ? Math.min((time - this.lastFrame) / 1000, 0.05) : 1 / 60;
+    this.lastFrame = time;
+    this.update(dt);
     this.draw();
-    this.animationFrameId = requestAnimationFrame(() => this.loop());
+    this.animationFrameId = requestAnimationFrame((next) => this.loop(next));
   }
 
   destroy() {

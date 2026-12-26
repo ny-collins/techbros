@@ -77,7 +77,7 @@
 
 .skip-link {
     position: absolute;
-    top: -40px;
+    top: -100px;
     left: 6px;
     background: var(--primary);
     color: var(--bg-body);
@@ -3688,3 +3688,24 @@ audio { width: 100%; margin-top: 1rem; height: 50px; border-radius: 25px; }
     .pinned-scroll-container .btn-pin,
     .pinned-scroll-container .resource-menu-btn { position: relative; }
 }
+
+/* Airshare dashboard: sending files is the main action; messages are secondary. */
+.send-zone { flex-shrink: 0; border-bottom: 1px solid var(--glass-border); }
+.send-zone-btn {
+    display: flex; align-items: center; gap: 1rem; width: 100%; padding: 1.1rem 2rem;
+    border: 0; background: none; color: var(--text-main); font: inherit; text-align: left; cursor: pointer;
+}
+.send-zone-btn:hover:not(:disabled), .send-zone-btn:focus-visible { background: var(--glass-highlight); }
+.send-zone-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.send-zone-btn i { flex-shrink: 0; color: var(--primary); font-size: 2rem; }
+.send-zone-text { display: flex; flex-direction: column; min-width: 0; }
+.send-zone-title { font-size: 1.05rem; font-weight: 700; }
+.send-zone-hint { color: var(--text-muted); font-size: 0.85rem; }
+.p2p-dashboard.drag-over .send-zone-btn, .transfer-feed.drag-over { background: var(--primary-dim); }
+.p2p-dashboard.is-offline .send-zone { opacity: 0.6; }
+@media (hover: none) { .send-zone-drop { display: none; } }
+@media (max-width: 480px) { .send-zone-btn { padding: 1rem; } }
+.chat-input-wrapper { padding: 0; border: 0; border-bottom: 1px solid var(--glass-border); border-radius: 0; background: none; }
+.chat-input-wrapper:focus-within { border-color: var(--primary); background: none; }
+.chat-input-container input { padding: 10px 0; }
+.send-btn { border-radius: 10px !important; }

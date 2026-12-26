@@ -60,6 +60,12 @@ export const viewer = {
         if (viewId === 'resource') {
             // Reached by Forward, a bookmark or a reload: there is no file to show.
             if (!this.currentResource) {
+                const id = history.state?.fileId;
+                const file = id ? (store.getResources().find(item => item.id === id) || store.state.pinnedMeta?.[id]) : null;
+                if (file) {
+                    this.open(file, router);
+                    return;
+                }
                 router.navigateTo('library', false);
                 history.replaceState({ view: 'library' }, '', '/');
             }
@@ -148,6 +154,13 @@ export const viewer = {
         }
 
         const navigation = router.navigateTo('resource');
+        Promise.resolve(navigation).then(() => {
+            if (this.currentResource === resource && router.currentView === 'resource') {
+                try {
+                    history.replaceState({ view: 'resource', fileId: resource.id }, '', `#file/${encodeURIComponent(resource.id)}`);
+                } catch { /* the address stays as it is */ }
+            }
+        }).catch(() => {});
         if (resource.type !== 'pdf') {
             Promise.resolve(navigation).then(() => {
                 if (this.currentResource === resource) {

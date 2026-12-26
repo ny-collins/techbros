@@ -197,8 +197,8 @@ describe('Airshare dashboard: markup and styles', () => {
         const doc = new DOMParser().parseFromString(source, 'text/html');
         expect(doc.getElementById('file-upload').hasAttribute('multiple')).toBe(true);
         expect(doc.getElementById('chat-msg-input').getAttribute('maxlength')).toBe('2000');
-        expect(doc.getElementById('btn-attach').getAttribute('aria-label')).toBe('Add files');
-        expect(doc.querySelector('#transfer-feed .system-message').textContent).toMatch(/add files with the \+ button/);
+        expect(doc.getElementById('btn-attach').textContent).toMatch(/Send files/);
+        expect(doc.querySelector('#transfer-feed .system-message').textContent).toMatch(/Choose files to send/);
     });
 
     test('an offline dashboard has its own status colour, and the file name rule is not overridden by the span rule', () => {

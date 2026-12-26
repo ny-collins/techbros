@@ -264,23 +264,30 @@
                         </div>
                     </div>
 
-                    <div id="transfer-feed" class="transfer-feed" role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages and file transfers">
-                        <div class="system-message">Connected. Type a message, or add files with the + button or by dropping them here.</div>
+                    <div class="send-zone">
+                        <button id="btn-attach" class="send-zone-btn" type="button">
+                            <i class="ph ph-upload-simple" aria-hidden="true"></i>
+                            <span class="send-zone-text">
+                                <span class="send-zone-title">Send files</span>
+                                <span class="send-zone-hint">Choose files<span class="send-zone-drop">, or drop them anywhere on this page</span></span>
+                            </span>
+                        </button>
+                        <input type="file" id="file-upload" multiple hidden>
+                    </div>
+
+                    <div id="transfer-feed" class="transfer-feed" role="log" aria-live="polite" aria-relevant="additions" aria-label="File transfers and messages">
+                        <div class="system-message">Connected. Choose files to send, or write a message below.</div>
                     </div>
 
                     <div class="dashboard-footer chat-footer">
                         <div class="chat-input-wrapper">
-                            <button id="btn-attach" class="btn-icon attachment-btn" title="Add files" aria-label="Add files">
-                                <i class="ph ph-plus" aria-hidden="true"></i>
-                            </button>
                             <div class="chat-input-container">
-                                <input type="text" id="chat-msg-input" placeholder="Type a message..." aria-label="Message" autocomplete="off" maxlength="2000" enterkeyhint="send">
+                                <input type="text" id="chat-msg-input" placeholder="Write a message..." aria-label="Message" autocomplete="off" maxlength="2000" enterkeyhint="send">
                             </div>
                             <button id="btn-send-chat" class="btn-icon send-btn" title="Send Message" aria-label="Send message">
                                 <i class="ph ph-paper-plane-right" aria-hidden="true"></i>
                             </button>
                         </div>
-                        <input type="file" id="file-upload" multiple hidden>
                     </div>
                 </div>
 
@@ -479,6 +486,7 @@
                         <div class="shortcut"><dt><kbd>Esc</kbd></dt><dd>Close the viewer or a dialog</dd></div>
                         <div class="shortcut"><dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>Previous or next image, or PDF page when the PDF viewer is focused</dd></div>
                         <div class="shortcut"><dt><kbd>Space</kbd></dt><dd>Scroll a PDF, or play and pause focused media controls</dd></div>
+                        <div class="shortcut"><dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>Move between files in a list. Tab then reaches that file's select box, pin and menu</dd></div>
                         <div class="shortcut"><dt><kbd>/</kbd></dt><dd>Focus the search box</dd></div>
                     </dl>
                 </div>

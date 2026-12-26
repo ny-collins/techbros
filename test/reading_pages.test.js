@@ -52,7 +52,7 @@ describe('reading pages: Your data, About and Help', () => {
     test('shortcuts are a description list with real keys', () => {
         const list = doc.querySelector('#help-view dl.shortcut-list');
         const keys = [...list.querySelectorAll('dt kbd')].map(k => k.textContent);
-        expect(keys).toEqual(['Esc', '\u2190', '\u2192', 'Space', '/']);
-        expect(list.querySelectorAll('dd')).toHaveLength(4);
+        expect(keys).toEqual(['Esc', '\u2190', '\u2192', 'Space', '\u2191', '\u2193', '/']);
+        expect(list.querySelectorAll('dd')).toHaveLength(5);
     });
 });

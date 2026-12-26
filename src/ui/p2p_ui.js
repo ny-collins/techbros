@@ -98,8 +98,12 @@ export const p2pUI = {
     },
 
     _setupDragAndDrop() {
-        const transferFeed = this.elements.transferFeed;
-        if (!transferFeed) return;
+        // The whole dashboard accepts a drop, not only the message list.
+        const targets = [...new Set([this.elements.dashboardView, this.elements.transferFeed].filter(Boolean))];
+        targets.forEach(target => this._bindDropTarget(target));
+    },
+
+    _bindDropTarget(transferFeed) {
 
         ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
             transferFeed.addEventListener(eventName, (e) => {
@@ -372,7 +376,7 @@ export const p2pUI = {
             this.elements.btnConnect.textContent = 'Connect with code';
         }
 
-        this.elements.transferFeed.innerHTML = '<div class="system-message">Connected. Type a message, or add files with the + button or by dropping them here.</div>';
+        this.elements.transferFeed.innerHTML = '<div class="system-message">Connected. Choose files to send, or write a message below.</div>';
     },
 
     _renderLocalDeviceName() {
