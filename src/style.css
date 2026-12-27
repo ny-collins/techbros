@@ -1585,7 +1585,7 @@ input[type="checkbox"]:checked {
     border-radius: 50% !important; width: 40px !important; height: 40px !important;
     flex-shrink: 0;
 }
-.send-btn:hover { transform: scale(1.1) rotate(5deg); }
+@media (hover: hover) { .send-btn:hover { transform: scale(1.08); } }
 
 .mini-drop-zone {
     border: 2px dashed var(--glass-border); border-radius: var(--radius-pill);
